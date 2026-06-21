@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="pt-BR"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Qual signo é a sua alma gêmea? Descubra no teste</title>
+<meta name="robots" content="index,follow">
+<style>:root{
+  --o:#FF6B1A; --o2:#ff5e8a; --o3:#a855f7; --gold:#d4af37;
+  --ink:#15130f; --muted:#6f6a63; --line:#eceae5; --bg:#faf8f5; --card:#fff;
+}
+/* Todo el CSS va escopado en .alg-wrap para no afectar el tema de WordPress */
+.alg-wrap,.alg-wrap *{box-sizing:border-box;margin:0;padding:0}
+.alg-wrap{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  background:var(--bg);color:var(--ink);line-height:1.5;-webkit-font-smoothing:antialiased;
+  -webkit-text-size-adjust:100%;overflow-x:hidden;
+  max-width:600px;margin:0 auto;padding:0 18px;display:flex;flex-direction:column}
+.alg-meta{font-size:13px;font-weight:600;color:var(--muted)}
+
+.alg-cta{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;
+  font-size:17px;font-weight:800;letter-spacing:-.01em;border:0;border-radius:16px;
+  padding:18px 22px;cursor:pointer;touch-action:manipulation;text-decoration:none;
+  transition:transform .09s ease,box-shadow .18s ease,filter .18s ease;color:#fff;
+  background:linear-gradient(135deg,var(--o),var(--o2));box-shadow:0 10px 26px rgba(255,94,138,.32)}
+.alg-cta:hover{filter:brightness(1.04)}
+.alg-cta:active{transform:translateY(1px) scale(.995)}
+.alg-cta:focus-visible{outline:3px solid #ffd1c2;outline-offset:3px}
+.alg-cta--solid{background:#fff;color:var(--o);box-shadow:0 12px 30px rgba(0,0,0,.18)}
+
+.alg-hero{position:relative;display:flex;flex-direction:column;justify-content:center;min-height:88dvh;
+  border-radius:0 0 30px 30px;margin:0 -18px;padding:46px 26px 40px;overflow:hidden;
+  background:linear-gradient(150deg,#FF6B1A 0%,#ff5e8a 52%,#a855f7 100%);color:#fff;
+  box-shadow:0 18px 44px rgba(168,85,247,.22)}
+.alg-hero::before,.alg-hero::after{content:"";position:absolute;border-radius:50%;
+  background:rgba(255,255,255,.16);filter:blur(2px);animation:alg-float 9s ease-in-out infinite}
+.alg-hero::before{width:200px;height:200px;top:-70px;right:-50px}
+.alg-hero::after{width:150px;height:150px;bottom:-50px;left:-40px;animation-delay:-4s}
+@keyframes alg-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-16px)}}
+.alg-hero>*{position:relative;z-index:1}
+.alg-badge{align-self:flex-start;display:inline-flex;align-items:center;gap:7px;
+  background:rgba(255,255,255,.22);backdrop-filter:blur(6px);font-size:12px;font-weight:800;
+  letter-spacing:.04em;padding:8px 13px;border-radius:99px;margin-bottom:18px}
+.alg-hero h1{font-size:clamp(30px,8.4vw,44px);font-weight:900;letter-spacing:-.03em;line-height:1.06;margin-bottom:12px}
+.alg-hero .lead{font-size:16px;opacity:.95;max-width:32ch;margin-bottom:22px}
+.alg-preview{display:flex;gap:8px;margin-bottom:26px}
+.alg-pill{flex:1;background:rgba(255,255,255,.16);border-radius:13px;padding:11px 4px;text-align:center}
+.alg-pill .e{font-size:22px;line-height:1.2}
+.alg-pill .n{display:block;font-size:10px;font-weight:700;letter-spacing:.03em;margin-top:3px;opacity:.92}
+.alg-social{display:flex;align-items:center;gap:9px;margin-top:16px;justify-content:center}
+.alg-avs{display:flex}
+.alg-avs span{width:26px;height:26px;border-radius:50%;margin-left:-8px;border:2px solid #fff;
+  display:flex;align-items:center;justify-content:center;font-size:12px}
+.alg-scroll{margin-top:22px;text-align:center;font-size:12px;font-weight:700;letter-spacing:.08em;opacity:.85}
+
+/* ===== article / editorial (below fold) ===== */
+.alg-article{padding:34px 2px 10px;content-visibility:auto;contain-intrinsic-size:1px 1200px}
+.alg-article h2{font-size:clamp(20px,5.2vw,26px);font-weight:900;letter-spacing:-.02em;
+  margin:30px 0 12px;line-height:1.18}
+.alg-article h2:first-child{margin-top:0}
+.alg-article h3{font-size:17px;font-weight:800;margin:16px 0 4px}
+.alg-article p{font-size:15.5px;line-height:1.66;color:#332f29;margin:0 0 13px}
+.alg-perfil{display:flex;gap:13px;align-items:flex-start;background:var(--card);border:1px solid var(--line);
+  border-radius:15px;padding:15px 16px;margin-bottom:11px}
+.alg-perfil .pe{flex:0 0 44px;width:44px;height:44px;border-radius:12px;display:flex;align-items:center;
+  justify-content:center;font-size:23px;background:linear-gradient(135deg,#fff3eb,#ffe7f0)}
+.alg-perfil h3{margin:0 0 3px}
+.alg-perfil p{font-size:14.5px;line-height:1.55;margin:0;color:#4a463f}
+.alg-faq{margin-top:6px}
+.alg-faq details{border:1px solid var(--line);border-radius:13px;padding:2px 16px;margin-bottom:9px;background:var(--card)}
+.alg-faq summary{font-size:15.5px;font-weight:700;padding:14px 0;cursor:pointer;list-style:none;
+  display:flex;justify-content:space-between;align-items:center;gap:10px}
+.alg-faq summary::-webkit-details-marker{display:none}
+.alg-faq summary::after{content:"+";font-size:22px;font-weight:800;color:var(--o);transition:transform .2s}
+.alg-faq details[open] summary::after{transform:rotate(45deg)}
+.alg-faq details p{font-size:14.5px;line-height:1.6;color:#4a463f;padding:0 0 14px}
+
+/* contextual paragraph (questions) */
+.alg-ctx{margin-top:24px;padding:16px 0 4px;border-top:1px solid var(--line);
+  content-visibility:auto;contain-intrinsic-size:1px 120px}
+.alg-ctx p{font-size:14px;line-height:1.6;color:var(--muted);margin:0}
+
+/* progress + question compactados para caber Content1 + opciones en la primera vista */
+.alg-progress{position:sticky;top:0;z-index:5;background:var(--bg);padding:12px 0 6px}
+.alg-ptop{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px}
+.alg-pstep{font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.alg-ppct{font-size:12px;font-weight:800;color:var(--o)}
+.alg-pbar{height:7px;background:var(--line);border-radius:99px;overflow:hidden}
+.alg-pfill{height:100%;border-radius:99px;background:linear-gradient(90deg,var(--o),var(--o2));
+  transition:width .45s cubic-bezier(.2,.8,.2,1)}
+
+/* margin-bottom chico: el Content1 que inserta AdInserter ocupa el espacio entre H1 y opciones */
+.alg-q{font-size:clamp(19px,5vw,24px);font-weight:900;letter-spacing:-.02em;line-height:1.16;margin:14px 0 10px}
+.alg-opts{display:flex;flex-direction:column;gap:9px}
+.alg-opt{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--card);
+  border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;font-size:15.5px;font-weight:600;
+  color:var(--ink);text-decoration:none;cursor:pointer;touch-action:manipulation;position:relative;overflow:hidden;
+  transition:border-color .14s,transform .09s,box-shadow .16s;opacity:0;animation:alg-in .42s ease forwards}
+.alg-opt:nth-child(1){animation-delay:.04s}.alg-opt:nth-child(2){animation-delay:.10s}
+.alg-opt:nth-child(3){animation-delay:.16s}.alg-opt:nth-child(4){animation-delay:.22s}
+@keyframes alg-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.alg-opt:hover{border-color:var(--o);box-shadow:0 8px 20px rgba(255,107,26,.12)}
+.alg-opt:active{transform:scale(.99)}
+.alg-opt:focus-visible{outline:3px solid #ffd1c2;outline-offset:2px}
+.alg-opt .em{flex:0 0 38px;width:38px;height:38px;border-radius:11px;display:flex;align-items:center;
+  justify-content:center;font-size:19px;background:linear-gradient(135deg,#fff3eb,#ffe7f0);transition:transform .14s}
+.alg-opt:hover .em{transform:scale(1.08) rotate(-4deg)}
+
+.alg-calc{min-height:60vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:20px;padding:60px 0}
+.alg-ring{width:88px;height:88px;border-radius:50%;display:grid;place-items:center;
+  background:conic-gradient(var(--o) 0,var(--o2) 140deg,var(--o3) 260deg,var(--line) 260deg);animation:alg-spin 1.1s linear infinite}
+.alg-ring::after{content:"";width:68px;height:68px;border-radius:50%;background:var(--bg)}
+@keyframes alg-spin{to{transform:rotate(360deg)}}
+.alg-calc h2{font-size:23px;font-weight:900;letter-spacing:-.02em;min-height:30px}
+.alg-cbar{width:230px;height:9px;background:var(--line);border-radius:99px;overflow:hidden}
+.alg-cbar>span{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,var(--o),var(--o3))}
+.alg-reveal{width:100%;max-width:360px;opacity:0;transform:translateY(10px);transition:opacity .4s ease,transform .4s ease}
+.alg-reveal.show{opacity:1;transform:none}
+
+.alg-result{display:flex;flex-direction:column;padding:24px 0 10px}
+.alg-rcard{position:relative;border-radius:24px;padding:34px 24px 30px;color:#fff;text-align:center;
+  background:linear-gradient(150deg,#2563eb,#06b6d4);overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.16);
+  transform:scale(.92);opacity:0;animation:alg-pop .55s cubic-bezier(.2,1.1,.35,1) .05s forwards}
+@keyframes alg-pop{to{transform:none;opacity:1}}
+.alg-rcard::before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 20% 0%,rgba(255,255,255,.28),transparent 45%)}
+.alg-rcard>*{position:relative;z-index:1}
+.alg-match{display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.22);
+  border-radius:99px;padding:6px 14px;font-size:13px;font-weight:800;letter-spacing:.02em;margin-bottom:14px}
+.alg-emoji{font-size:62px;line-height:1;filter:drop-shadow(0 6px 12px rgba(0,0,0,.2))}
+.alg-rkick{font-size:12px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;opacity:.92;margin-top:8px}
+.alg-rname{font-size:clamp(26px,7vw,34px);font-weight:900;letter-spacing:-.02em;margin:5px 0}
+.alg-rdesc{font-size:15.5px;line-height:1.6;margin:14px auto 0;max-width:38ch;opacity:.97}
+.alg-chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:18px}
+.alg-chip{background:rgba(255,255,255,.24);border-radius:99px;padding:7px 14px;font-size:13px;font-weight:800}
+.alg-share{margin-top:16px}
+.alg-share.alg-cta{background:#25D366;box-shadow:0 10px 26px rgba(37,211,102,.32)}
+
+.alg-rsec{margin-top:26px;content-visibility:auto;contain-intrinsic-size:1px 600px}
+.alg-rsec .blk{background:var(--card);border:1px solid var(--line);border-radius:15px;padding:16px 17px;margin-bottom:11px}
+.alg-rsec .blk h3{font-size:13px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--o);margin-bottom:6px}
+.alg-rsec .blk p{font-size:15px;line-height:1.62;color:#332f29;margin:0}
+
+.alg-cross{margin-top:26px}
+.alg-cross-t{font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);text-align:center;margin-bottom:12px}
+.alg-xcta{display:flex;align-items:center;gap:12px;background:var(--card);border:1.5px solid #f0e2b8;border-radius:15px;
+  padding:14px 16px;margin-bottom:10px;color:var(--ink);font-size:15px;font-weight:700;text-decoration:none;
+  touch-action:manipulation;transition:transform .09s,box-shadow .14s,border-color .14s}
+.alg-xcta:hover{box-shadow:0 8px 20px rgba(212,175,55,.22);border-color:var(--gold)}
+.alg-xcta:active{transform:scale(.99)}
+.alg-xcta .xe{font-size:22px}
+.alg-xcta .arr{margin-left:auto;color:var(--gold);font-weight:900;font-size:19px}
+
+.alg-foot{padding:24px 0 30px;text-align:center;font-size:11.5px;color:var(--muted);line-height:1.5;border-top:1px solid var(--line);margin-top:24px}
+[joinadscode="Content1"]{margin:16px 0;display:flex;justify-content:center;align-items:center;min-height:0}
+.alg-modal{position:fixed;inset:0;z-index:9999;display:none;align-items:center;justify-content:center;background:rgba(20,15,10,.62);padding:20px}
+.alg-modal.alg-show{display:flex}
+.alg-modal-box{background:#fff;border-radius:20px;padding:30px 24px 20px;max-width:360px;width:100%;text-align:center;box-shadow:0 24px 70px rgba(0,0,0,.35);animation:alg-modalin .3s ease}
+@keyframes alg-modalin{from{opacity:0;transform:translateY(12px) scale(.97)}to{opacity:1;transform:none}}
+.alg-modal-ic{font-size:46px;line-height:1}
+.alg-modal-t{font-size:21px;font-weight:900;letter-spacing:-.01em;margin:10px 0 8px}
+.alg-modal-p{font-size:15px;color:var(--muted);line-height:1.55;margin-bottom:20px}
+.alg-modal-x{display:block;width:100%;background:none;border:0;color:var(--muted);font-size:14px;font-weight:700;margin-top:12px;padding:8px;cursor:pointer;touch-action:manipulation}
+@media (prefers-reduced-motion:reduce){
+  .alg-wrap *{animation:none!important;transition-duration:.001ms!important}
+  .alg-opt,.alg-rcard{opacity:1!important;transform:none!important}
+}
+</style>
+<script data-cfasync="false">
+window.dataLayer=window.dataLayer||[];
+function czTrack(ev,extra){var o=Object.assign({event:ev},extra||{});window.dataLayer.push(o);
+ if(typeof gtag==='function'){try{gtag('event',ev,extra||{});}catch(e){}}}
+</script>
+
+</head><body>
+<div class="alg-wrap">
+<div class="alg-result">
+  <div class="alg-rcard" id="alg-rcard">
+    <span class="alg-match" id="alg-match">🎯 Compatibilidade 92%</span>
+    <div class="alg-emoji" id="alg-emoji">🔥</div>
+    <div class="alg-rkick">A sua alma gêmea é de</div>
+    <h1 class="alg-rname" id="alg-rname">Fogo</h1>
+    <p class="alg-rdesc" id="alg-rdesc"></p>
+    <div class="alg-chips" id="alg-chips"></div>
+  </div>
+  <button class="alg-cta alg-share" id="alg-share">Compartilhar resultado</button>
+  <div joinadscode="Content1"></div>
+
+  <div class="alg-rsec" id="alg-rsec">
+    <div class="blk"><h3>Por que vocês combinam</h3><p id="alg-strength"></p></div>
+    <div class="blk"><h3>O desafio de vocês</h3><p id="alg-challenge"></p></div>
+    <div class="blk"><h3>No amor do dia a dia</h3><p id="alg-context"></p></div>
+  </div>
+  <div class="alg-rsec">
+    <div class="blk"><h3>Sobre a compatibilidade entre signos</h3>
+    <p>Cada elemento representa uma forma de amar, não uma regra fixa. A maioria das pessoas combina características de mais de um elemento, e a compatibilidade real depende de muito mais do que o signo. Encare como uma forma divertida de pensar sobre o que você busca: o que te atrai, do que você não abre mão e que tipo de parceria te faz bem.</p></div>
+  </div>
+
+  <div class="alg-cross">
+    <div class="alg-cross-t">Outros testes que você vai gostar</div>
+    <a class="alg-xcta" href="/o-que-2026-reserva/" data-test="horoscopo"><span class="xe">🔮</span>O que 2026 reserva pro seu signo<span class="arr">→</span></a>
+    <a class="alg-xcta" href="/linguagem-do-amor/" data-test="amor"><span class="xe">💞</span>Qual é a sua linguagem do amor?<span class="arr">→</span></a>
+    <a class="alg-xcta" href="/teste-de-personalidade/" data-test="personalidade"><span class="xe">🧠</span>Que tipo de pessoa você é?<span class="arr">→</span></a>
+  </div>
+  <div class="alg-foot">Teste de entretenimento baseado em astrologia. Os resultados são só diversão e não substituem nada na vida real.<br>gnsseo.com</div>
+</div>
+</div>
+<script data-cfasync="false">
+var P={
+ F:{name:"Fogo",emoji:"🔥",bg:"linear-gradient(150deg,#ea580c,#f43f5e)",
+  signos:"Áries ♈ · Leão ♌ · Sagitário ♐",
+  desc:"A sua alma gêmea é de Fogo. Você precisa de alguém que acenda a sua chama: apaixonado, espontâneo e cheio de energia. Com Áries, Leão ou Sagitário, o amor nunca é morno.",
+  chips:["Áries ♈","Leão ♌","Sagitário ♐"],
+  strength:"Vocês combinam pela intensidade. Os signos de Fogo amam com paixão, coragem e espontaneidade. Juntos, vocês transformam a relação em aventura e nunca deixam a rotina apagar a chama.",
+  challenge:"O desafio é o excesso de fogo. Dois temperamentos intensos podem se chocar. Aprender a esfriar a cabeça nas discussões é o que mantém a paixão saudável.",
+  context:"No dia a dia, vocês se inspiram e se desafiam. É o tipo de amor que dá vontade de viver tudo junto, com emoção e iniciativa de sobra."},
+ T:{name:"Terra",emoji:"🌍",bg:"linear-gradient(150deg,#15803d,#84cc16)",
+  signos:"Touro ♉ · Virgem ♍ · Capricórnio ♑",
+  desc:"A sua alma gêmea é de Terra. Você busca segurança e constância: alguém que constrói, cuida e fica. Touro, Virgem ou Capricórnio te dão o amor sólido que você procura.",
+  chips:["Touro ♉","Virgem ♍","Capricórnio ♑"],
+  strength:"Vocês combinam pela estabilidade. Os signos de Terra amam com lealdade, presença e compromisso. Juntos, vocês constroem uma base firme, daquelas que resistem ao tempo.",
+  challenge:"O desafio é a rigidez. Tanta busca por segurança pode virar rotina ou teimosia. Deixar espaço para o novo mantém a relação viva.",
+  context:"No dia a dia, vocês são o porto seguro um do outro. É o amor da confiança, do cuidado nos detalhes e da certeza de que o outro vai estar lá."},
+ A:{name:"Ar",emoji:"💨",bg:"linear-gradient(150deg,#0284c7,#38bdf8)",
+  signos:"Gêmeos ♊ · Libra ♎ · Aquário ♒",
+  desc:"A sua alma gêmea é de Ar. Você se apaixona pela mente: conversa boa, ideias e liberdade. Com Gêmeos, Libra ou Aquário, nunca falta assunto nem leveza.",
+  chips:["Gêmeos ♊","Libra ♎","Aquário ♒"],
+  strength:"Vocês combinam pela conexão mental. Os signos de Ar amam pela conversa, pela cumplicidade e pela liberdade. Juntos, vocês formam a dupla que é melhor amiga e par ao mesmo tempo.",
+  challenge:"O desafio é a falta de profundidade emocional. Tanta razão e leveza pode deixar o sentimento de lado. Reservar momentos de entrega aproxima vocês de verdade.",
+  context:"No dia a dia, vocês se divertem e se admiram. É o amor que nunca fica entediante, cheio de ideias, planos e boas risadas."},
+ G:{name:"Água",emoji:"💧",bg:"linear-gradient(150deg,#0e7490,#6366f1)",
+  signos:"Câncer ♋ · Escorpião ♏ · Peixes ♓",
+  desc:"A sua alma gêmea é de Água. Você quer profundidade: alguém que sente, cuida e se entrega de verdade. Câncer, Escorpião ou Peixes te oferecem o amor intenso que você sonha.",
+  chips:["Câncer ♋","Escorpião ♏","Peixes ♓"],
+  strength:"Vocês combinam pela profundidade. Os signos de Água amam com intensidade, intuição e entrega total. Juntos, vocês criam uma conexão emocional que poucos conseguem entender de fora.",
+  challenge:"O desafio é a sensibilidade à flor da pele. Tanta emoção pode virar ciúme ou mágoa guardada. Conversar abertamente evita que o sentimento vire peso.",
+  context:"No dia a dia, vocês se acolhem como ninguém. É o amor da entrega, da lealdade e daquela sensação de ter encontrado a sua outra metade."}
+};
+var s={F:0,T:0,A:0,G:0};
+try{s=Object.assign(s,JSON.parse(sessionStorage.getItem('alg_s')||'{}'));}catch(e){}
+var keys=['F','T','A','G'];
+var max=Math.max(s.F,s.T,s.A,s.G);
+var total=s.F+s.T+s.A+s.G;
+var best,match;
+if(total===0){best=keys[Math.floor(Math.random()*4)];match=Math.round(70+Math.random()*20);}
+else{var tied=keys.filter(function(k){return s[k]===max;});
+ best=tied[Math.floor(Math.random()*tied.length)];
+ match=Math.min(98,Math.round(62+(max/6)*36));}
+var d=P[best];
+document.getElementById('alg-rcard').style.background=d.bg;
+document.getElementById('alg-emoji').textContent=d.emoji;
+document.getElementById('alg-rname').textContent=d.name;
+document.getElementById('alg-rdesc').textContent=d.desc;
+document.getElementById('alg-match').textContent='🎯 Compatibilidade '+match+'%';
+document.getElementById('alg-chips').innerHTML=d.chips.map(function(x){return '<span class="alg-chip">'+x+'</span>';}).join('');
+document.getElementById('alg-strength').textContent=d.strength;
+document.getElementById('alg-challenge').textContent=d.challenge;
+document.getElementById('alg-context').textContent=d.context;
+document.title='Sua alma gêmea é de '+d.name+' '+d.emoji+' · Qual signo é a sua alma gêmea?';
+czTrack('cz_alma_result',{alg_elemento:best,alg_match:match});
+var btn=document.getElementById('alg-share');
+var txt='Fiz o teste e a minha alma gêmea é de '+d.name+' '+d.emoji+' ('+d.signos+'). E a sua, qual signo é?';
+var url=location.origin+'/alma-gemea/';
+btn.addEventListener('click',function(){
+ if(navigator.share){navigator.share({title:'Qual signo é a sua alma gêmea?',text:txt,url:url})
+   .then(function(){czTrack('cz_alma_share',{m:'native'});}).catch(function(){});}
+ else{window.open('https://wa.me/?text='+encodeURIComponent(txt+' '+url),'_blank');czTrack('cz_alma_share',{m:'wa'});}
+});
+document.querySelectorAll('.alg-xcta').forEach(function(a){
+ a.addEventListener('click',function(){czTrack('cz_alma_deep',{alg_target:a.getAttribute('data-test')});});});
+</script>
+</body></html>

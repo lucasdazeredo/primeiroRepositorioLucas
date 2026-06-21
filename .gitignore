@@ -1,0 +1,4 @@
+# nunca versionar credenciais
+.env
+*.env
+__pycache__/
