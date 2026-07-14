@@ -57,6 +57,11 @@
 	.air-card{display:block;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--brand);border-radius:10px;padding:10px 12px;margin:2px 0;font-size:14.5px;font-weight:600;color:var(--ink);text-decoration:none;align-self:stretch;animation:airIn .25s ease}
 	.air-card small{display:block;font-weight:400;color:var(--brand);margin-top:2px}
 	.air-card:hover{box-shadow:0 2px 8px rgba(59,59,152,.15)}
+	.air-input{display:flex;gap:8px;padding:10px 14px;border-top:1px solid var(--line);background:var(--card)}
+	.air-input input{flex:1;border:1px solid var(--line);border-radius:99px;padding:9px 14px;font-size:15px;font-family:inherit;outline:none;background:var(--surface);color:var(--ink)}
+	.air-input input:focus{border-color:var(--brand)}
+	.air-input button{border:none;background:var(--brand);color:var(--brand-ink);width:40px;height:40px;border-radius:50%;font-size:15px;cursor:pointer;flex:none}
+	.air-input button:disabled{opacity:.5;cursor:default}
 	.air-ad{border-top:1px dashed var(--line);padding:10px 14px}
 	.air-ad .ad-slot{height:100px}
 	@keyframes airIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
@@ -64,7 +69,7 @@
 	@media (prefers-reduced-motion:reduce){.air-msg,.air-card{animation:none}.air-typing i{animation:none}}
 </style>
 
-<div class="demo-note"><strong>DEMO DO PROTÓTIPO</strong> — simulação de um artigo do seu portal com o widget de IA e os espaços de anúncio. Nada aqui é uma página real.</div>
+<div class="demo-note"><strong>DEMO DO PROTÓTIPO</strong> — digite uma pergunta no chat! Aqui as respostas são simuladas; no WordPress, quem responde é o Claude (API), com base no artigo real.</div>
 
 <header class="masthead">
 	<div class="masthead-inner"><h1>Seu Portal</h1><span>demonstração · es.gnsseo.com</span></div>
@@ -92,6 +97,10 @@
 				<span class="air-badge">IA</span>
 			</div>
 			<div class="air-messages" aria-live="polite"></div>
+			<form class="air-input" hidden>
+				<input type="text" maxlength="400" placeholder="Digite sua dúvida sobre este assunto…" aria-label="Sua pergunta">
+				<button type="submit" aria-label="Enviar">➤</button>
+			</form>
 			<div class="air-ad"><div class="ad-slot">Publicidade<em>bloco AdSense dentro do widget (opcional)</em></div></div>
 		</div>
 
@@ -107,19 +116,43 @@
 (function(){
 	var w=document.getElementById('air-demo');
 	var box=w.querySelector('.air-messages');
-	// Na versão WordPress, estas sugestões vêm automaticamente dos posts do site (tags → categoria → recentes).
-	var data={suggestions:[
+	var form=w.querySelector('.air-input');
+	var input=form.querySelector('input');
+	var send=form.querySelector('button');
+
+	// Na versão WordPress, sugestões vêm dos posts reais e a resposta vem do Claude via API.
+	var suggestions=[
 		{title:'Novo RG já pode ser solicitado pelo celular e chegar em casa pelos Correios',url:'#materia-1'},
 		{title:'CIN: veja o calendário de substituição do RG antigo até 2032',url:'#materia-2'},
 		{title:'Documentos gratuitos: 7 serviços do governo que você pode emitir sem pagar nada',url:'#materia-3'}
-	]};
+	];
 
-	function typing(cb,ms){
+	// Simulação local da IA (apenas para a demo — no plugin, quem responde é o Claude)
+	var brain=[
+		{k:['document','preciso levar','levar','certid','foto'],a:'Você precisa levar certidão de nascimento ou de casamento atualizada e uma foto 3×4 recente no padrão de documento. Menores de 16 anos devem ir com um responsável legal.',s:[0]},
+		{k:['quando','dia','data','horario','horário','hora'],a:'O mutirão acontece nos dias 9, 18 e 30 de julho: quintas-feiras das 17h às 20h e sábado (dia 18) das 8h às 13h.',s:[1]},
+		{k:['onde','local','endere','lugar'],a:'O atendimento é no Centro Multiuso É Pra Já, em Marcílio de Noronha, Viana (Grande Vitória/ES), por ordem de chegada com distribuição de senhas.',s:[1]},
+		{k:['pag','custa','preço','preco','gratis','grátis','gratuito','valor'],a:'É totalmente gratuito! Não há cobrança de taxa para emitir a CIN durante o mutirão.',s:[2]},
+		{k:['idade','filho','criança','crianca','menor','anos'],a:'O mutirão atende pessoas a partir de 14 anos. Menores de 16 precisam estar acompanhados de um responsável legal com documento de identificação.',s:[0]},
+		{k:['celular','internet','online','aplicativo','app','casa'],a:'Sim! O novo RG também pode ser solicitado pelo celular e entregue em casa pelos Correios. Separei a matéria com o passo a passo.',s:[0,1]},
+		{k:['antigo','vale','validade','2032','trocar','substitu'],a:'O RG antigo continua valendo até 2032. Depois disso, só a nova CIN será aceita. Vale a pena aproveitar o mutirão para adiantar a troca.',s:[1]}
+	];
+	function fakeAI(q){
+		q=q.toLowerCase();
+		for(var i=0;i<brain.length;i++){
+			for(var j=0;j<brain[i].k.length;j++){
+				if(q.indexOf(brain[i].k[j])>-1)return brain[i];
+			}
+		}
+		return {a:'Boa pergunta! A matéria não traz esse detalhe, mas separei outros artigos que podem ajudar. (Na versão real, o Claude responderia com base no conteúdo completo do site.)',s:[0,1,2]};
+	}
+
+	function typing(){
 		var t=document.createElement('div');
 		t.className='air-msg air-msg-bot air-typing';
 		t.innerHTML='<i></i><i></i><i></i>';
 		box.appendChild(t);
-		setTimeout(function(){t.remove();cb()},ms||900);
+		return t;
 	}
 	function bot(text){
 		var m=document.createElement('div');
@@ -131,9 +164,10 @@
 		m.className='air-msg air-msg-user';m.textContent=text;
 		box.appendChild(m);
 	}
-	function cards(){
-		data.suggestions.forEach(function(s,i){
+	function cards(idx){
+		idx.forEach(function(n,i){
 			setTimeout(function(){
+				var s=suggestions[n];if(!s)return;
 				var a=document.createElement('a');
 				a.className='air-card';a.href=s.url;
 				a.textContent=s.title;
@@ -150,24 +184,43 @@
 		opts.forEach(function(o){
 			var b=document.createElement('button');
 			b.type='button';b.textContent=o.label;
-			b.addEventListener('click',function(){
-				r.remove();user(o.label);
-				typing(o.action,700);
-			});
+			b.addEventListener('click',function(){r.remove();o.action()});
 			r.appendChild(b);
 		});
-		w.insertBefore(r,w.querySelector('.air-ad'));
+		box.appendChild(r);
 	}
 
-	typing(function(){
-		bot('Olá! 👋 Vi que você está lendo sobre o novo RG.');
-		typing(function(){
-			bot('Separei outras matérias que podem te interessar. Quer ver?');
-			replies([
-				{label:'Sim, me mostra 👀',action:function(){bot('Aqui estão! É só tocar para abrir:');cards()}},
-				{label:'Agora não',action:function(){bot('Sem problemas! Continue a leitura. 😉')}}
-			]);
-		},1100);
-	},800);
+	function ask(q){
+		user(q);
+		input.value='';send.disabled=true;input.disabled=true;
+		var t=typing();
+		setTimeout(function(){
+			t.remove();
+			var res=fakeAI(q);
+			bot(res.a);
+			cards(res.s);
+			send.disabled=false;input.disabled=false;input.focus();
+		},1200);
+	}
+
+	form.addEventListener('submit',function(e){
+		e.preventDefault();
+		var q=input.value.trim();
+		if(q)ask(q);
+	});
+
+	var t0=typing();
+	setTimeout(function(){
+		t0.remove();
+		bot('Olá! 👋 Sou a IA do portal. Pode digitar qualquer dúvida sobre este assunto que eu respondo na hora.');
+		form.hidden=false;
+		replies([
+			{label:'Preciso levar o quê? 🪪',action:function(){ask('Preciso levar quais documentos?')}},
+			{label:'Ver matérias relacionadas 📰',action:function(){
+				var t=typing();
+				setTimeout(function(){t.remove();bot('Separei estas para você:');cards([0,1,2])},700);
+			}}
+		]);
+	},900);
 })();
 </script>
