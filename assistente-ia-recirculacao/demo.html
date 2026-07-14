@@ -1,0 +1,173 @@
+<title>Demo — Assistente IA de Recirculação</title>
+<style>
+	:root{
+		--bg:#f5f5f8;--surface:#ffffff;--ink:#20202c;--ink-soft:#5c5c70;
+		--brand:#3b3b98;--brand-ink:#ffffff;--line:#e3e3ec;--ad-bg:#f0f0f5;--ad-ink:#9a9ab0;
+		--card:#ffffff;
+	}
+	@media (prefers-color-scheme:dark){
+		:root{--bg:#15151d;--surface:#1e1e29;--ink:#e8e8f0;--ink-soft:#a3a3b8;
+		--brand:#8585d6;--brand-ink:#15151d;--line:#32323f;--ad-bg:#26262f;--ad-ink:#71718a;--card:#232330}
+	}
+	:root[data-theme="dark"]{--bg:#15151d;--surface:#1e1e29;--ink:#e8e8f0;--ink-soft:#a3a3b8;
+		--brand:#8585d6;--brand-ink:#15151d;--line:#32323f;--ad-bg:#26262f;--ad-ink:#71718a;--card:#232330}
+	:root[data-theme="light"]{--bg:#f5f5f8;--surface:#ffffff;--ink:#20202c;--ink-soft:#5c5c70;
+		--brand:#3b3b98;--brand-ink:#ffffff;--line:#e3e3ec;--ad-bg:#f0f0f5;--ad-ink:#9a9ab0;--card:#ffffff}
+
+	body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 -apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+
+	.demo-note{background:var(--brand);color:var(--brand-ink);text-align:center;font-size:13px;padding:8px 16px}
+	.demo-note strong{letter-spacing:.04em}
+
+	.masthead{background:var(--surface);border-bottom:1px solid var(--line);padding:14px 16px}
+	.masthead-inner{max-width:720px;margin:0 auto;display:flex;align-items:baseline;gap:10px}
+	.masthead-inner h1{margin:0;font-size:22px;font-weight:800;color:var(--brand)}
+	.masthead-inner span{font-size:12px;color:var(--ink-soft)}
+
+	main{max-width:720px;margin:0 auto;padding:20px 16px 60px}
+
+	.ad-slot{background:var(--ad-bg);border:1px dashed var(--ad-ink);border-radius:6px;
+		display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+		color:var(--ad-ink);font-size:12px;letter-spacing:.1em;text-transform:uppercase}
+	.ad-slot em{font-style:normal;font-size:11px;letter-spacing:0;text-transform:none}
+	.ad-banner{height:90px;margin:0 0 24px}
+	.ad-incontent{height:250px;margin:28px 0}
+
+	article{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:28px 24px}
+	.kicker{color:var(--brand);font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
+	article h2{font-size:28px;line-height:1.25;margin:8px 0 6px;text-wrap:balance}
+	.byline{color:var(--ink-soft);font-size:13px;margin:0 0 20px}
+	article p{margin:0 0 18px;max-width:65ch}
+
+	/* ---- Widget (idêntico ao do plugin) ---- */
+	.air-widget{margin:28px 0;border:1px solid var(--line);border-radius:14px;background:var(--bg);overflow:hidden}
+	.air-header{display:flex;align-items:center;gap:8px;padding:10px 14px;background:var(--brand);color:var(--brand-ink);font-size:14px;font-weight:600}
+	.air-avatar{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:rgba(255,255,255,.25)}
+	.air-badge{margin-left:auto;font-size:10px;letter-spacing:.08em;background:rgba(255,255,255,.25);padding:2px 8px;border-radius:99px}
+	.air-messages{padding:14px;display:flex;flex-direction:column;gap:10px;min-height:60px}
+	.air-msg{max-width:85%;padding:9px 13px;border-radius:12px;font-size:15px;animation:airIn .25s ease}
+	.air-msg-bot{background:var(--card);border:1px solid var(--line);border-bottom-left-radius:4px;align-self:flex-start}
+	.air-msg-user{background:var(--brand);color:var(--brand-ink);border-bottom-right-radius:4px;align-self:flex-end}
+	.air-typing{display:inline-flex;gap:4px;padding:12px 14px}
+	.air-typing i{width:7px;height:7px;border-radius:50%;background:var(--ad-ink);animation:airBlink 1s infinite}
+	.air-typing i:nth-child(2){animation-delay:.15s}.air-typing i:nth-child(3){animation-delay:.3s}
+	.air-replies{display:flex;flex-wrap:wrap;gap:8px;padding:0 14px 6px}
+	.air-replies button{border:1px solid var(--brand);background:var(--card);color:var(--brand);border-radius:99px;padding:7px 14px;font-size:14px;cursor:pointer;font-family:inherit}
+	.air-replies button:hover,.air-replies button:focus-visible{background:var(--brand);color:var(--brand-ink);outline:none}
+	.air-card{display:block;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--brand);border-radius:10px;padding:10px 12px;margin:2px 0;font-size:14.5px;font-weight:600;color:var(--ink);text-decoration:none;align-self:stretch;animation:airIn .25s ease}
+	.air-card small{display:block;font-weight:400;color:var(--brand);margin-top:2px}
+	.air-card:hover{box-shadow:0 2px 8px rgba(59,59,152,.15)}
+	.air-ad{border-top:1px dashed var(--line);padding:10px 14px}
+	.air-ad .ad-slot{height:100px}
+	@keyframes airIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+	@keyframes airBlink{0%,80%,100%{opacity:.3}40%{opacity:1}}
+	@media (prefers-reduced-motion:reduce){.air-msg,.air-card{animation:none}.air-typing i{animation:none}}
+</style>
+
+<div class="demo-note"><strong>DEMO DO PROTÓTIPO</strong> — simulação de um artigo do seu portal com o widget de IA e os espaços de anúncio. Nada aqui é uma página real.</div>
+
+<header class="masthead">
+	<div class="masthead-inner"><h1>Seu Portal</h1><span>demonstração · es.gnsseo.com</span></div>
+</header>
+
+<main>
+	<div class="ad-slot ad-banner">Publicidade<em>banner 728×90 — topo</em></div>
+
+	<article>
+		<span class="kicker">Cidadania</span>
+		<h2>Novo RG: mutirão vai emitir carteira de identidade sem agendamento durante 3 dias</h2>
+		<p class="byline">Por Redação · 14 de julho de 2026</p>
+
+		<p>Moradores de Viana, na Grande Vitória, terão três oportunidades em julho para emitir a nova Carteira de Identidade Nacional (CIN) sem precisar de agendamento. O mutirão acontece nos dias 9, 18 e 30, com atendimento por ordem de chegada e distribuição de senhas.</p>
+
+		<p>O serviço será gratuito e voltado para pessoas a partir de 14 anos. O atendimento acontece no Centro Multiuso É Pra Já, em Marcílio de Noronha, nos horários das 17h às 20h nas quintas-feiras e das 8h às 13h no sábado.</p>
+
+		<p>Para solicitar o documento, é necessário apresentar certidão de nascimento ou de casamento atualizada, além de foto 3×4 recente no padrão exigido. Menores de 16 anos precisam estar acompanhados de um responsável legal com documento de identificação.</p>
+
+		<!-- ===== O WIDGET ENTRA AQUI (após o 3º parágrafo, como no plugin) ===== -->
+		<div class="air-widget" id="air-demo">
+			<div class="air-header">
+				<span class="air-avatar" aria-hidden="true">✦</span>
+				<span class="air-title">Assistente do Portal</span>
+				<span class="air-badge">IA</span>
+			</div>
+			<div class="air-messages" aria-live="polite"></div>
+			<div class="air-ad"><div class="ad-slot">Publicidade<em>bloco AdSense dentro do widget (opcional)</em></div></div>
+		</div>
+
+		<p>A CIN unifica o número de identificação do cidadão usando o CPF como registro único em todo o país, substituindo gradualmente o RG tradicional. O novo modelo conta com QR Code para verificação de autenticidade e versão digital disponível no aplicativo Gov.br.</p>
+
+		<div class="ad-slot ad-incontent">Publicidade<em>retângulo 300×250 — meio do conteúdo</em></div>
+
+		<p>Quem não puder comparecer ao mutirão ainda pode emitir o documento pelos canais tradicionais, com agendamento prévio. O prazo para a substituição completa do RG antigo pela CIN vai até 2032, quando o modelo anterior deixará de ser aceito.</p>
+	</article>
+</main>
+
+<script>
+(function(){
+	var w=document.getElementById('air-demo');
+	var box=w.querySelector('.air-messages');
+	// Na versão WordPress, estas sugestões vêm automaticamente dos posts do site (tags → categoria → recentes).
+	var data={suggestions:[
+		{title:'Novo RG já pode ser solicitado pelo celular e chegar em casa pelos Correios',url:'#materia-1'},
+		{title:'CIN: veja o calendário de substituição do RG antigo até 2032',url:'#materia-2'},
+		{title:'Documentos gratuitos: 7 serviços do governo que você pode emitir sem pagar nada',url:'#materia-3'}
+	]};
+
+	function typing(cb,ms){
+		var t=document.createElement('div');
+		t.className='air-msg air-msg-bot air-typing';
+		t.innerHTML='<i></i><i></i><i></i>';
+		box.appendChild(t);
+		setTimeout(function(){t.remove();cb()},ms||900);
+	}
+	function bot(text){
+		var m=document.createElement('div');
+		m.className='air-msg air-msg-bot';m.textContent=text;
+		box.appendChild(m);
+	}
+	function user(text){
+		var m=document.createElement('div');
+		m.className='air-msg air-msg-user';m.textContent=text;
+		box.appendChild(m);
+	}
+	function cards(){
+		data.suggestions.forEach(function(s,i){
+			setTimeout(function(){
+				var a=document.createElement('a');
+				a.className='air-card';a.href=s.url;
+				a.textContent=s.title;
+				var sm=document.createElement('small');
+				sm.textContent='Ler matéria →';
+				a.appendChild(sm);
+				box.appendChild(a);
+			},i*350);
+		});
+	}
+	function replies(opts){
+		var r=document.createElement('div');
+		r.className='air-replies';
+		opts.forEach(function(o){
+			var b=document.createElement('button');
+			b.type='button';b.textContent=o.label;
+			b.addEventListener('click',function(){
+				r.remove();user(o.label);
+				typing(o.action,700);
+			});
+			r.appendChild(b);
+		});
+		w.insertBefore(r,w.querySelector('.air-ad'));
+	}
+
+	typing(function(){
+		bot('Olá! 👋 Vi que você está lendo sobre o novo RG.');
+		typing(function(){
+			bot('Separei outras matérias que podem te interessar. Quer ver?');
+			replies([
+				{label:'Sim, me mostra 👀',action:function(){bot('Aqui estão! É só tocar para abrir:');cards()}},
+				{label:'Agora não',action:function(){bot('Sem problemas! Continue a leitura. 😉')}}
+			]);
+		},1100);
+	},800);
+})();
+</script>
