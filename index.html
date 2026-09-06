@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radar de Tráfego</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+  :root {
+    --bg: #F5F7F7;
+    --surface: #FFFFFF;
+    --surface-2: #EDF1F1;
+    --ink: #16282A;
+    --muted: #5A6E70;
+    --border: #D8E0E0;
+    --accent: #0F6B6B;
+    --accent-strong: #0B5252;
+    --accent-tint: #E3EFEE;
+    --amber: #B26A00;
+    --amber-tint: #F6EDDD;
+    --free: #256B45;
+    --free-tint: #E3EFE7;
+    --focus: #0F6B6B;
+    --btn-text: #FFFFFF;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0E1717;
+      --surface: #152121;
+      --surface-2: #1B2A2A;
+      --ink: #E4EDEC;
+      --muted: #93A6A5;
+      --border: #263838;
+      --accent: #4BBFB2;
+      --accent-strong: #7AD6CB;
+      --accent-tint: #14302D;
+      --amber: #E0A254;
+      --amber-tint: #2E2416;
+      --free: #6FBF92;
+      --free-tint: #16281E;
+      --focus: #4BBFB2;
+      --btn-text: #0E1717;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0E1717;
+    --surface: #152121;
+    --surface-2: #1B2A2A;
+    --ink: #E4EDEC;
+    --muted: #93A6A5;
+    --border: #263838;
+    --accent: #4BBFB2;
+    --accent-strong: #7AD6CB;
+    --accent-tint: #14302D;
+    --amber: #E0A254;
+    --amber-tint: #2E2416;
+    --free: #6FBF92;
+    --free-tint: #16281E;
+    --focus: #4BBFB2;
+    --btn-text: #0E1717;
+  }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+    font-size: 15px;
+    line-height: 1.55;
+  }
+  .wrap {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 40px 20px 64px;
+    display: flex;
+    flex-direction: column;
+    gap: 36px;
+  }
+
+  a { color: var(--accent); }
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  /* ---------- header ---------- */
+  header .kicker {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin: 0 0 6px;
+  }
+  header h1 {
+    font-family: "Sora", "IBM Plex Sans", system-ui, sans-serif;
+    font-size: clamp(26px, 4.5vw, 34px);
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    margin: 0 0 8px;
+    text-wrap: balance;
+  }
+  header p {
+    margin: 0;
+    max-width: 62ch;
+    color: var(--muted);
+  }
+
+  /* ---------- analyzer ---------- */
+  .analyzer {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .tabs {
+    display: flex;
+    gap: 6px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 4px;
+    align-self: flex-start;
+  }
+  .tab {
+    font-family: "IBM Plex Sans", system-ui, sans-serif;
+    font-weight: 600;
+    font-size: 13.5px;
+    color: var(--muted);
+    background: none;
+    border: none;
+    border-radius: 999px;
+    padding: 5px 16px;
+    cursor: pointer;
+  }
+  .tab[aria-pressed="true"] {
+    color: var(--btn-text);
+    background: var(--accent);
+  }
+  .analyzer label {
+    font-weight: 600;
+    font-size: 14px;
+  }
+  .analyzer .row {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .analyzer input {
+    flex: 1 1 280px;
+    min-width: 0;
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 15px;
+    color: var(--ink);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 14px;
+  }
+  .analyzer input::placeholder { color: var(--muted); }
+  .analyzer select {
+    flex: 0 1 auto;
+    font-family: "IBM Plex Sans", system-ui, sans-serif;
+    font-size: 14px;
+    color: var(--ink);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    cursor: pointer;
+  }
+  .btn-primary {
+    font-family: "IBM Plex Sans", system-ui, sans-serif;
+    font-weight: 600;
+    font-size: 15px;
+    color: var(--btn-text);
+    background: var(--accent);
+    border: none;
+    border-radius: 8px;
+    padding: 10px 22px;
+    cursor: pointer;
+  }
+  .btn-primary:hover { background: var(--accent-strong); }
+  .status {
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+    flex-wrap: wrap;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .status .domain {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-weight: 500;
+    font-size: 14px;
+    color: var(--ink);
+    background: var(--accent-tint);
+    border-radius: 6px;
+    padding: 2px 8px;
+  }
+  .status .example-flag { color: var(--amber); }
+  .error-msg { color: var(--amber); font-size: 13px; margin: 0; }
+  .history {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .history-label {
+    font-size: 12px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+  .chip {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 12.5px;
+    color: var(--ink);
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 3px 12px;
+    cursor: pointer;
+  }
+  .chip:hover { border-color: var(--accent); }
+  .chip .chip-kind {
+    color: var(--muted);
+    font-size: 11px;
+    margin-right: 4px;
+  }
+
+  /* ---------- tool groups ---------- */
+  section h2 {
+    font-family: "Sora", system-ui, sans-serif;
+    font-size: 18px;
+    font-weight: 600;
+    margin: 0 0 4px;
+  }
+  section .group-note {
+    margin: 0 0 14px;
+    font-size: 13.5px;
+    color: var(--muted);
+    max-width: 68ch;
+  }
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    gap: 12px;
+  }
+  .card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+    text-decoration: none;
+    color: var(--ink);
+  }
+  .card:hover { border-color: var(--accent); }
+  .card .top {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .card .name {
+    font-weight: 600;
+    font-size: 15px;
+  }
+  .card .desc {
+    font-size: 13px;
+    color: var(--muted);
+    margin: 0;
+  }
+  .card .go {
+    margin-top: auto;
+    padding-top: 4px;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--accent);
+  }
+  .badge {
+    flex: none;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    border-radius: 999px;
+    padding: 1px 8px;
+  }
+  .badge.free { color: var(--free); background: var(--free-tint); }
+  .badge.freemium { color: var(--amber); background: var(--amber-tint); }
+
+  /* ---------- claude ---------- */
+  .claude-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-radius: 10px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .claude-card h2 {
+    font-family: "Sora", system-ui, sans-serif;
+    font-size: 17px;
+    font-weight: 600;
+    margin: 0;
+  }
+  .claude-card p { margin: 0; font-size: 13.5px; color: var(--muted); max-width: 68ch; }
+  .claude-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+  .claude-card button {
+    font-family: "IBM Plex Sans", system-ui, sans-serif;
+    font-weight: 600;
+    font-size: 14px;
+    border-radius: 8px;
+    padding: 8px 18px;
+    cursor: pointer;
+  }
+  #btn-claude {
+    color: var(--accent);
+    background: var(--accent-tint);
+    border: 1px solid var(--accent);
+  }
+  #btn-claude:hover { background: var(--surface-2); }
+  #btn-claude:disabled { opacity: 0.55; cursor: default; }
+  #btn-stop {
+    color: var(--muted);
+    background: none;
+    border: 1px solid var(--border);
+  }
+  #claude-out {
+    white-space: pre-wrap;
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--ink);
+    background: var(--surface-2);
+    border-radius: 8px;
+    padding: 14px 16px;
+    margin: 0;
+    font-family: "IBM Plex Sans", system-ui, sans-serif;
+  }
+  #claude-note { font-size: 12.5px; color: var(--amber); margin: 0; }
+
+  footer {
+    border-top: 1px solid var(--border);
+    padding-top: 16px;
+    font-size: 13px;
+    color: var(--muted);
+    max-width: 72ch;
+  }
+  footer strong { color: var(--ink); }
+</style>
+
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="kicker">Análise de concorrência</p>
+    <h1>Radar de Tráfego</h1>
+    <p>Analise um <b>domínio</b> ou pesquise uma <b>palavra-chave</b> e abra, em um clique,
+    os relatórios nas principais ferramentas de tráfego, palavras-chave, espionagem de
+    anúncios e diagnóstico técnico.</p>
+  </header>
+
+  <div class="analyzer">
+    <div class="tabs">
+      <button type="button" class="tab" id="tab-domain" aria-pressed="true">Domínio</button>
+      <button type="button" class="tab" id="tab-kw" aria-pressed="false">Palavra-chave</button>
+    </div>
+    <label for="url-input" id="input-label">URL ou domínio do site</label>
+    <div class="row">
+      <input id="url-input" type="text" inputmode="url" autocomplete="off"
+             spellcheck="false" placeholder="ex.: concorrente.com.br ou https://loja.com/produto">
+      <select id="country-select" aria-label="País do mercado"></select>
+      <button id="btn-analyze" class="btn-primary" type="button">Analisar</button>
+    </div>
+    <p class="error-msg" id="error-msg" hidden></p>
+    <div class="status">
+      <span id="status-label">Analisando:</span>
+      <span class="domain" id="domain-label">—</span>
+      <span class="example-flag" id="example-flag" hidden>exemplo — troque pelo que você quer investigar</span>
+    </div>
+    <div class="history" id="history" hidden>
+      <span class="history-label">Recentes</span>
+      <span id="history-chips"></span>
+    </div>
+  </div>
+
+  <section data-mode="domain">
+    <h2>Tráfego e audiência</h2>
+    <p class="group-note">Estimativas de visitas, fontes de tráfego e popularidade do domínio.
+    Lembre: são estimativas — só o dono do site vê o número exato.</p>
+    <div class="cards" id="cards-traffic"></div>
+  </section>
+
+  <section data-mode="domain">
+    <h2>Anúncios do concorrente</h2>
+    <p class="group-note">Veja os anúncios que o domínio está veiculando agora no Google e na Meta —
+    criativos, formatos e datas, direto das bibliotecas oficiais.</p>
+    <div class="cards" id="cards-ads"></div>
+  </section>
+
+  <section data-mode="domain">
+    <h2>Raio-X técnico</h2>
+    <p class="group-note">Stack de tecnologia (pixels e tags instalados), velocidade de carregamento
+    e histórico do site.</p>
+    <div class="cards" id="cards-tech"></div>
+  </section>
+
+  <section data-mode="kw" hidden>
+    <h2>Volume e ideias</h2>
+    <p class="group-note">Volume de busca, CPC, dificuldade, variações e sazonalidade da
+    palavra-chave no país selecionado ao lado do campo de busca.</p>
+    <div class="cards" id="cards-kwr"></div>
+  </section>
+
+  <section data-mode="kw" hidden>
+    <h2>Quem disputa essa palavra</h2>
+    <p class="group-note">Veja os anúncios e os resultados que estão competindo por esse termo
+    agora — leitura direta do leilão e da concorrência orgânica.</p>
+    <div class="cards" id="cards-kwa"></div>
+  </section>
+
+  <section class="claude-card" id="claude-section" hidden>
+    <h2>Leitura rápida com Claude</h2>
+    <p id="claude-desc">Gera hipóteses e sugere o que checar primeiro nas ferramentas acima.
+    Baseado em conhecimento geral, sem dados ao vivo — use como ponto de partida, não como número.</p>
+    <div class="claude-actions">
+      <button id="btn-claude" type="button">Gerar leitura</button>
+      <button id="btn-stop" type="button" hidden>Parar</button>
+    </div>
+    <pre id="claude-out" hidden></pre>
+    <p id="claude-note" hidden></p>
+  </section>
+
+  <footer>
+    <strong>Sobre os números:</strong> nenhuma ferramenta pública mostra o tráfego real de um site
+    de terceiros — todas trabalham com estimativas (painéis de usuários, dados de rede, clickstream).
+    Para sites grandes a margem é razoável; abaixo de ~50 mil visitas/mês os dados ficam imprecisos
+    ou nem aparecem. O tráfego exato só existe no Google Analytics / Search Console do dono do site;
+    o volume oficial de uma palavra-chave, no Planejador do Google Ads.
+  </footer>
+</div>
+
+<script>
+  var EXAMPLE_DOMAIN = "magazineluiza.com.br";
+  var EXAMPLE_KW = "plano de saude pet";
+  var STORAGE_KEY = "radar-trafego-history";
+  var COUNTRY_KEY = "radar-trafego-country";
+  var enc = encodeURIComponent;
+
+  /* iso: Meta/Trends/Transparência · semrush: banco do Semrush · ahrefs/gl: código nas
+     URLs do Ahrefs e do Google · locId: geo do Ubersuggest (2000 + código ISO numérico) */
+  var COUNTRIES = [
+    { iso: "BR", name: "🇧🇷 Brasil",         semrush: "br", ahrefs: "br", gl: "br", hl: "pt-BR", locId: 2076, lang: "pt" },
+    { iso: "PT", name: "🇵🇹 Portugal",       semrush: "pt", ahrefs: "pt", gl: "pt", hl: "pt-PT", locId: 2620, lang: "pt" },
+    { iso: "US", name: "🇺🇸 Estados Unidos", semrush: "us", ahrefs: "us", gl: "us", hl: "en",    locId: 2840, lang: "en" },
+    { iso: "MX", name: "🇲🇽 México",         semrush: "mx", ahrefs: "mx", gl: "mx", hl: "es",    locId: 2484, lang: "es" },
+    { iso: "AR", name: "🇦🇷 Argentina",      semrush: "ar", ahrefs: "ar", gl: "ar", hl: "es",    locId: 2032, lang: "es" },
+    { iso: "CO", name: "🇨🇴 Colômbia",       semrush: "co", ahrefs: "co", gl: "co", hl: "es",    locId: 2170, lang: "es" },
+    { iso: "CL", name: "🇨🇱 Chile",          semrush: "cl", ahrefs: "cl", gl: "cl", hl: "es",    locId: 2152, lang: "es" },
+    { iso: "ES", name: "🇪🇸 Espanha",        semrush: "es", ahrefs: "es", gl: "es", hl: "es",    locId: 2724, lang: "es" },
+    { iso: "GB", name: "🇬🇧 Reino Unido",    semrush: "uk", ahrefs: "gb", gl: "uk", hl: "en-GB", locId: 2826, lang: "en" },
+    { iso: "FR", name: "🇫🇷 França",         semrush: "fr", ahrefs: "fr", gl: "fr", hl: "fr",    locId: 2250, lang: "fr" },
+    { iso: "DE", name: "🇩🇪 Alemanha",       semrush: "de", ahrefs: "de", gl: "de", hl: "de",    locId: 2276, lang: "de" },
+    { iso: "IT", name: "🇮🇹 Itália",         semrush: "it", ahrefs: "it", gl: "it", hl: "it",    locId: 2380, lang: "it" }
+  ];
+
+  function country() {
+    for (var i = 0; i < COUNTRIES.length; i++) {
+      if (COUNTRIES[i].iso === state.countryIso) return COUNTRIES[i];
+    }
+    return COUNTRIES[0];
+  }
+
+  var TOOLS = [
+    /* ----- modo domínio ----- */
+    { group: "traffic", name: "Similarweb", badge: "freemium",
+      desc: "Visitas mensais estimadas, fontes de tráfego, países e engajamento. A referência do mercado.",
+      url: function (d) { return "https://www.similarweb.com/website/" + d + "/"; } },
+    { group: "traffic", name: "Semrush", badge: "freemium",
+      desc: "Tráfego orgânico e pago estimado, palavras-chave que trazem visitas e anúncios de busca.",
+      url: function (d) { return "https://www.semrush.com/analytics/overview/?q=" + d + "&searchType=domain"; } },
+    { group: "traffic", name: "Ahrefs Traffic Checker", badge: "free",
+      desc: "Checagem gratuita de tráfego orgânico estimado e principais páginas do domínio.",
+      url: function (d) { return "https://ahrefs.com/traffic-checker/?input=" + d + "&mode=subdomains"; } },
+    { group: "traffic", name: "Ubersuggest", badge: "freemium",
+      desc: "Estimativas de tráfego e SEO em português, com 3 consultas gratuitas por dia.",
+      url: function (d) { return "https://app.neilpatel.com/pt/traffic_analyzer/overview?domain=" + d; } },
+    { group: "traffic", name: "Cloudflare Radar", badge: "free",
+      desc: "Ranking de popularidade do domínio com dados reais da rede Cloudflare. Gratuito.",
+      url: function (d) { return "https://radar.cloudflare.com/domains/domain/" + d; } },
+    { group: "traffic", name: "Google Trends", badge: "free",
+      desc: "Evolução do interesse de busca pela marca no país selecionado — proxy de demanda de marca.",
+      url: function (d) { return "https://trends.google.com/trends/explore?geo=" + country().iso + "&q=" + enc(d); } },
+
+    { group: "ads", name: "Transparência Google Ads", badge: "free",
+      desc: "Todos os anúncios ativos do domínio no Google: Search, YouTube, Display e Shopping.",
+      url: function (d) { return "https://adstransparency.google.com/?region=" + country().iso + "&domain=" + d; } },
+    { group: "ads", name: "Biblioteca de Anúncios Meta", badge: "free",
+      desc: "Anúncios ativos no Facebook e Instagram: criativos, formatos e data de início.",
+      url: function (d) { return "https://www.facebook.com/ads/library/?active_status=active&ad_type=all&media_type=all&country=" + country().iso + "&q=" + enc(d); } },
+
+    { group: "tech", name: "BuiltWith", badge: "freemium",
+      desc: "Tecnologias do site: plataforma de e-commerce, pixels de Meta/Google/TikTok, CRM e tags.",
+      url: function (d) { return "https://builtwith.com/" + d; } },
+    { group: "tech", name: "PageSpeed Insights", badge: "free",
+      desc: "Velocidade e Core Web Vitals — fatores que afetam Índice de Qualidade e conversão.",
+      url: function (d) { return "https://pagespeed.web.dev/analysis?url=" + enc("https://" + d); } },
+    { group: "tech", name: "Wayback Machine", badge: "free",
+      desc: "Versões antigas do site: veja como as páginas e ofertas do concorrente evoluíram.",
+      url: function (d) { return "https://web.archive.org/web/*/" + d; } },
+
+    /* ----- modo palavra-chave ----- */
+    { group: "kwr", name: "Planejador do Google Ads", badge: "free",
+      desc: "Volume oficial de buscas e CPC estimado — o dado que vale para Search. Requer conta Google Ads; abre o planejador para você colar o termo.",
+      url: function () { return "https://ads.google.com/aw/keywordplanner/home"; } },
+    { group: "kwr", name: "Semrush Keyword Overview", badge: "freemium",
+      desc: "Volume, dificuldade, CPC e variações da palavra no banco de dados do país selecionado.",
+      url: function (k) { return "https://www.semrush.com/analytics/keywordoverview/?q=" + enc(k) + "&db=" + country().semrush; } },
+    { group: "kwr", name: "Ahrefs Keyword Generator", badge: "free",
+      desc: "Ideias de palavras-chave e perguntas relacionadas ao termo, gratuito.",
+      url: function (k) { return "https://ahrefs.com/keyword-generator/?country=" + country().ahrefs + "&input=" + enc(k); } },
+    { group: "kwr", name: "Ubersuggest", badge: "freemium",
+      desc: "Volume, CPC e sugestões de termos no país selecionado, 3 consultas gratuitas por dia.",
+      url: function (k) { var c = country(); return "https://app.neilpatel.com/pt/ubersuggest/overview?keyword=" + enc(k) + "&locId=" + c.locId + "&lang=" + c.lang; } },
+    { group: "kwr", name: "Google Trends", badge: "free",
+      desc: "Sazonalidade e tendência de busca do termo no país — quando a demanda sobe e desce.",
+      url: function (k) { return "https://trends.google.com/trends/explore?geo=" + country().iso + "&q=" + enc(k); } },
+
+    { group: "kwa", name: "Busca no Google (SERP)", badge: "free",
+      desc: "A página de resultados real: quais anúncios e sites aparecem para esse termo agora.",
+      url: function (k) { var c = country(); return "https://www.google.com/search?q=" + enc(k) + "&gl=" + c.gl + "&hl=" + c.hl; } },
+    { group: "kwa", name: "Ahrefs SERP Checker", badge: "free",
+      desc: "O top 10 de URLs e domínios que rankeiam para o termo, com autoridade, backlinks e tráfego estimado de cada resultado.",
+      url: function (k) { return "https://ahrefs.com/serp-checker/?country=" + country().ahrefs + "&input=" + enc(k); } },
+    { group: "kwa", name: "Biblioteca de Anúncios Meta", badge: "free",
+      desc: "Anúncios ativos no Facebook e Instagram que mencionam essa palavra-chave.",
+      url: function (k) { return "https://www.facebook.com/ads/library/?active_status=active&ad_type=all&media_type=all&search_type=keyword_unordered&country=" + country().iso + "&q=" + enc(k); } }
+  ];
+  var KW_GROUPS = { kwr: true, kwa: true };
+
+  var MODE_COPY = {
+    domain: {
+      label: "URL ou domínio do site",
+      placeholder: "ex.: concorrente.com.br ou https://loja.com/produto",
+      status: "Analisando:",
+      error: "Não reconheci esse endereço. Digite um domínio como site.com.br.",
+      inputmode: "url"
+    },
+    kw: {
+      label: "Palavra-chave",
+      placeholder: "ex.: plano de saúde pet, marmita fitness congelada…",
+      status: "Pesquisando:",
+      error: "Digite uma palavra-chave com pelo menos 2 caracteres.",
+      inputmode: "text"
+    }
+  };
+
+  var state = {
+    mode: "domain",
+    domain: EXAMPLE_DOMAIN, domainIsExample: true,
+    kw: EXAMPLE_KW, kwIsExample: true,
+    countryIso: "BR"
+  };
+
+  var input = document.getElementById("url-input");
+  var inputLabel = document.getElementById("input-label");
+  var btnAnalyze = document.getElementById("btn-analyze");
+  var errorMsg = document.getElementById("error-msg");
+  var statusLabel = document.getElementById("status-label");
+  var domainLabel = document.getElementById("domain-label");
+  var exampleFlag = document.getElementById("example-flag");
+  var historyWrap = document.getElementById("history");
+  var historyChips = document.getElementById("history-chips");
+  var tabDomain = document.getElementById("tab-domain");
+  var tabKw = document.getElementById("tab-kw");
+  var countrySelect = document.getElementById("country-select");
+
+  COUNTRIES.forEach(function (c) {
+    var opt = document.createElement("option");
+    opt.value = c.iso;
+    opt.textContent = c.name;
+    countrySelect.appendChild(opt);
+  });
+  try {
+    var savedIso = localStorage.getItem(COUNTRY_KEY);
+    if (savedIso && COUNTRIES.some(function (c) { return c.iso === savedIso; })) {
+      state.countryIso = savedIso;
+    }
+  } catch (e) { /* segue com o padrão BR */ }
+  countrySelect.value = state.countryIso;
+  countrySelect.addEventListener("change", function () {
+    state.countryIso = countrySelect.value;
+    try { localStorage.setItem(COUNTRY_KEY, state.countryIso); } catch (e) {}
+    updateLinks();
+    resetClaudeOutput();
+  });
+
+  function parseDomain(raw) {
+    var s = (raw || "").trim().toLowerCase();
+    if (!s) return null;
+    if (!/^[a-z][a-z0-9+.-]*:\/\//.test(s)) s = "https://" + s;
+    try {
+      var h = new URL(s).hostname.replace(/^www\./, "");
+      if (h.indexOf(".") === -1) return null;
+      if (!/^[a-z0-9.-]+$/.test(h)) return null;
+      return h;
+    } catch (e) { return null; }
+  }
+
+  function parseKw(raw) {
+    var s = (raw || "").trim().replace(/^["']+|["']+$/g, "").replace(/\s+/g, " ");
+    return s.length >= 2 ? s : null;
+  }
+
+  function currentValue() {
+    return state.mode === "kw" ? state.kw : state.domain;
+  }
+
+  function buildCards() {
+    var containers = {
+      traffic: document.getElementById("cards-traffic"),
+      ads: document.getElementById("cards-ads"),
+      tech: document.getElementById("cards-tech"),
+      kwr: document.getElementById("cards-kwr"),
+      kwa: document.getElementById("cards-kwa")
+    };
+    TOOLS.forEach(function (tool, i) {
+      var a = document.createElement("a");
+      a.className = "card";
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.dataset.tool = String(i);
+
+      var top = document.createElement("div");
+      top.className = "top";
+      var name = document.createElement("span");
+      name.className = "name";
+      name.textContent = tool.name;
+      var badge = document.createElement("span");
+      badge.className = "badge " + tool.badge;
+      badge.textContent = tool.badge === "free" ? "Grátis" : "Freemium";
+      top.appendChild(name);
+      top.appendChild(badge);
+
+      var desc = document.createElement("p");
+      desc.className = "desc";
+      desc.textContent = tool.desc;
+
+      var go = document.createElement("span");
+      go.className = "go";
+      go.textContent = "Abrir relatório ↗";
+
+      a.appendChild(top);
+      a.appendChild(desc);
+      a.appendChild(go);
+      containers[tool.group].appendChild(a);
+    });
+  }
+
+  function updateLinks() {
+    document.querySelectorAll("a.card").forEach(function (a) {
+      var tool = TOOLS[Number(a.dataset.tool)];
+      var isKwTool = !!KW_GROUPS[tool.group];
+      a.href = tool.url(isKwTool ? state.kw : state.domain);
+    });
+    var copy = MODE_COPY[state.mode];
+    statusLabel.textContent = copy.status;
+    domainLabel.textContent = currentValue();
+    exampleFlag.hidden = state.mode === "kw" ? !state.kwIsExample : !state.domainIsExample;
+  }
+
+  function applyMode() {
+    var copy = MODE_COPY[state.mode];
+    tabDomain.setAttribute("aria-pressed", String(state.mode === "domain"));
+    tabKw.setAttribute("aria-pressed", String(state.mode === "kw"));
+    inputLabel.textContent = copy.label;
+    input.placeholder = copy.placeholder;
+    input.setAttribute("inputmode", copy.inputmode);
+    input.value = currentValue();
+    errorMsg.hidden = true;
+    document.querySelectorAll("section[data-mode]").forEach(function (sec) {
+      sec.hidden = sec.dataset.mode !== state.mode;
+    });
+    updateLinks();
+    resetClaudeOutput();
+  }
+
+  function setMode(mode) {
+    if (state.mode === mode) return;
+    state.mode = mode;
+    applyMode();
+    input.focus();
+  }
+  tabDomain.addEventListener("click", function () { setMode("domain"); });
+  tabKw.addEventListener("click", function () { setMode("kw"); });
+
+  /* histórico: [{t:"d"|"k", v:"..."}] (migra o formato antigo de strings) */
+  function loadHistory() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      var list = raw ? JSON.parse(raw) : [];
+      if (!Array.isArray(list)) return [];
+      return list.map(function (item) {
+        if (typeof item === "string") return { t: "d", v: item };
+        if (item && typeof item.v === "string" && (item.t === "d" || item.t === "k")) return item;
+        return null;
+      }).filter(Boolean);
+    } catch (e) { return []; }
+  }
+
+  function saveHistory(type, value) {
+    try {
+      var list = loadHistory().filter(function (it) { return !(it.t === type && it.v === value); });
+      list.unshift({ t: type, v: value });
+      list = list.slice(0, 8);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+    } catch (e) { /* armazenamento indisponível: segue sem histórico */ }
+  }
+
+  function renderHistory() {
+    var list = loadHistory();
+    historyChips.textContent = "";
+    if (!list.length) { historyWrap.hidden = true; return; }
+    historyWrap.hidden = false;
+    list.forEach(function (it) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "chip";
+      var kind = document.createElement("span");
+      kind.className = "chip-kind";
+      kind.textContent = it.t === "k" ? "kw" : "site";
+      b.appendChild(kind);
+      b.appendChild(document.createTextNode(it.v));
+      b.addEventListener("click", function () {
+        if (it.t === "k") {
+          state.kw = it.v; state.kwIsExample = false;
+          if (state.mode !== "kw") { state.mode = "kw"; applyMode(); }
+          else { input.value = it.v; updateLinks(); resetClaudeOutput(); }
+        } else {
+          state.domain = it.v; state.domainIsExample = false;
+          if (state.mode !== "domain") { state.mode = "domain"; applyMode(); }
+          else { input.value = it.v; updateLinks(); resetClaudeOutput(); }
+        }
+      });
+      historyChips.appendChild(b);
+    });
+  }
+
+  function analyze() {
+    var copy = MODE_COPY[state.mode];
+    if (state.mode === "kw") {
+      var k = parseKw(input.value);
+      if (!k) { errorMsg.textContent = copy.error; errorMsg.hidden = false; return; }
+      state.kw = k; state.kwIsExample = false;
+      saveHistory("k", k);
+    } else {
+      var d = parseDomain(input.value);
+      if (!d) { errorMsg.textContent = copy.error; errorMsg.hidden = false; return; }
+      state.domain = d; state.domainIsExample = false;
+      saveHistory("d", d);
+    }
+    errorMsg.hidden = true;
+    updateLinks();
+    renderHistory();
+    resetClaudeOutput();
+  }
+
+  btnAnalyze.addEventListener("click", analyze);
+  input.addEventListener("keydown", function (ev) {
+    if (ev.key === "Enter") analyze();
+  });
+
+  buildCards();
+
+  (function init() {
+    var list = loadHistory();
+    var lastDomain = null, lastKw = null;
+    list.forEach(function (it) {
+      if (it.t === "d" && !lastDomain) lastDomain = it.v;
+      if (it.t === "k" && !lastKw) lastKw = it.v;
+    });
+    if (lastDomain) { state.domain = lastDomain; state.domainIsExample = false; }
+    if (lastKw) { state.kw = lastKw; state.kwIsExample = false; }
+    if (list.length && list[0].t === "k") state.mode = "kw";
+    applyMode();
+    renderHistory();
+  })();
+
+  /* ---------- leitura rápida com Claude ---------- */
+  var claudeSection = document.getElementById("claude-section");
+  var btnClaude = document.getElementById("btn-claude");
+  var btnStop = document.getElementById("btn-stop");
+  var claudeOut = document.getElementById("claude-out");
+  var claudeNote = document.getElementById("claude-note");
+  var sampleFn = null;
+  var ctl = null;
+
+  function resetClaudeOutput() {
+    if (ctl) ctl.abort();
+    claudeOut.hidden = true;
+    claudeOut.textContent = "";
+    claudeNote.hidden = true;
+  }
+
+  var ERROR_COPY = {
+    rate_limited: "Muitas consultas seguidas. Espere um pouco e tente de novo.",
+    session_expired: "Sua sessão do Claude expirou. Entre de novo e tente outra vez.",
+    refused: "O Claude não pôde responder sobre esse termo.",
+    empty_completion: "Não veio resposta. Tente novamente.",
+    upstream_error: "Falha temporária de conexão. Tente de novo em instantes."
+  };
+  var HIDE_CODES = ["not_granted", "sampling_disabled", "not_declared",
+    "capability_disabled", "capability_removed"];
+
+  var claudeReady = (window.claude && typeof window.claude.use === "function")
+    ? window.claude.use("sample") : Promise.resolve(null);
+  claudeReady.then(function (s) {
+    if (!s) return;
+    sampleFn = s;
+    claudeSection.hidden = false;
+  });
+
+  function buildPrompt() {
+    var base =
+      "Você é um analista sênior de tráfego pago ajudando um gestor de tráfego brasileiro. " +
+      "Responda em português do Brasil, em texto simples (sem markdown, sem asteriscos), " +
+      "com no máximo 250 palavras, usando o título de cada bloco em uma linha própria " +
+      "seguida de dois-pontos.\n\n" +
+      "Importante: você não tem acesso a dados ao vivo nem a números atuais; deixe explícito " +
+      "que são hipóteses baseadas em conhecimento geral.\n\n";
+    var countryName = country().name.replace(/^[^A-Za-zÀ-ÿ]+/, "");
+    if (state.mode === "kw") {
+      return base +
+        "Analise a palavra-chave de busca: \"" + state.kw + "\" (mercado: " + countryName + ")\n\n" +
+        "Blocos:\n" +
+        "Intenção: a intenção provável de quem busca (informacional, comercial, transacional) e o estágio de funil.\n" +
+        "Concorrência provável: que tipo de anunciante e página tende a disputar esse termo.\n" +
+        "Variações e negativas: 4 a 6 variações que valem testar e 3 a 5 ideias de palavras-chave negativas.\n" +
+        "Por onde começar: o que checar primeiro no Planejador do Google Ads, na SERP e no Google Trends para validar volume, CPC e sazonalidade.";
+    }
+    return base +
+      "Analise o domínio de um concorrente: " + state.domain + " (mercado principal a considerar: " + countryName + ")\n\n" +
+      "Blocos:\n" +
+      "O que é: o site/empresa, se você o conhecer. Se não conhecer o domínio, diga isso " +
+      "claramente e deduza apenas o que o próprio nome do domínio sugere.\n" +
+      "Público provável: quem compra ou usa.\n" +
+      "Fontes de tráfego prováveis: hipóteses sobre o mix (orgânico, pago, social, direto) e por quê.\n" +
+      "Por onde começar: o que checar primeiro no Similarweb, nas bibliotecas de anúncios " +
+      "do Google e da Meta, e no BuiltWith para esse caso.";
+  }
+
+  btnStop.addEventListener("click", function () { if (ctl) ctl.abort(); });
+
+  btnClaude.addEventListener("click", function () {
+    if (!sampleFn) return;
+    ctl = new AbortController();
+    btnClaude.disabled = true;
+    btnStop.hidden = false;
+    claudeNote.hidden = true;
+    claudeOut.hidden = false;
+    claudeOut.textContent = "Pensando…";
+
+    sampleFn(buildPrompt(), {
+      signal: ctl.signal,
+      onText: function (u) { claudeOut.textContent = u.text; }
+    }).then(function (res) {
+      claudeOut.textContent = res.text;
+      if (res.truncated) {
+        claudeNote.textContent = "A resposta foi cortada no limite de tamanho.";
+        claudeNote.hidden = false;
+      }
+    }).catch(function (e) {
+      if (e && e.code === "cancelled") {
+        if (e.text) { claudeOut.textContent = e.text; } else { resetClaudeOutput(); }
+      } else if (e && HIDE_CODES.indexOf(e.code) !== -1) {
+        claudeSection.hidden = true;
+      } else {
+        if (e && e.text) { claudeOut.textContent = e.text; } else { claudeOut.hidden = true; }
+        claudeNote.textContent = ERROR_COPY[e && e.code] || ERROR_COPY.upstream_error;
+        claudeNote.hidden = false;
+      }
+    }).finally(function () {
+      btnClaude.disabled = false;
+      btnStop.hidden = true;
+    });
+  });
+</script>
+
+</body>
+</html>
