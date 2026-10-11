@@ -1,0 +1,14 @@
+{
+  "name": "arb-tracker-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test --no-warnings=ExperimentalWarning test/*.test.js",
+    "db:init": "wrangler d1 execute arb-tracker --remote --file=schema.sql",
+    "deploy": "wrangler deploy",
+    "tail": "wrangler tail"
+  },
+  "engines": {
+    "node": ">=22.13"
+  }
+}

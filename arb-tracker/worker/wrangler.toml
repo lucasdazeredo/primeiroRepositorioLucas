@@ -1,0 +1,40 @@
+name = "arb-tracker"
+main = "src/index.js"
+compatibility_date = "2026-09-01"
+
+# Cron: a cada 10 min envia ao Google Ads as sessões encerradas (30 min paradas).
+[triggers]
+crons = ["*/10 * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "arb-tracker"
+database_id = "COLE_AQUI_O_ID_DO_D1"   # saída de: npx wrangler d1 create arb-tracker
+
+# Opcional: servir no próprio domínio (primeira parte, menos bloqueio de adblock).
+# O script do site passa a usar ARBT_ENDPOINT = 'https://es.gnsseo.com/arbt'.
+# routes = [
+#   { pattern = "es.gnsseo.com/arbt/*", zone_name = "gnsseo.com" },
+# ]
+
+[vars]
+# Sites que podem mandar dados (hostname exato, separado por vírgula).
+ALLOWED_HOSTS = "es.gnsseo.com,co.umabrevehistoria.com,cafezall.com"
+# Conta e ação de conversão por site; "*" vale para os demais.
+# customerId = conta que recebe a conversão; loginCustomerId = MCC (se houver).
+DESTINATIONS = '{"*": {"customerId": "000-000-0000", "loginCustomerId": "", "conversionActionId": "0"}}'
+# Fuso do relatório do GAM/Publeno (America/Sao_Paulo = -180).
+REPORT_TZ_OFFSET_MIN = "-180"
+# eCPM para bloco que não estiver na tabela (0 = não conta).
+DEFAULT_ECPM_USD = "0"
+# Sessão abaixo disso não vira conversão (clique sem impressão).
+MIN_VALUE_USD = "0.0001"
+# Receita estimada mínima de um dia para recalcular o fator da campanha.
+MIN_CALIBRATION_USD = "5"
+RETENTION_DAYS = "95"
+# Tráfego do EEE/Reino Unido exige consentimento: defina CONSENT_GRANTED só
+# se o banner de consentimento garantir isso. Vazio = campo não é enviado.
+CONSENT = ""
+
+# Segredos (npx wrangler secret put NOME):
+#   ADMIN_TOKEN, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN
