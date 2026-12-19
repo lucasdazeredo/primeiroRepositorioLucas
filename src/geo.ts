@@ -1,0 +1,51 @@
+export interface LatLng {
+  lat: number
+  lng: number
+}
+
+// Centro de Piracicaba, SP: ponto de partida do piloto.
+export const DEFAULT_CENTER: LatLng = { lat: -22.7253, lng: -47.6492 }
+export const DEFAULT_ZOOM = 13
+
+export function distanceKm(a: LatLng, b: LatLng) {
+  const R = 6371
+  const dLat = ((b.lat - a.lat) * Math.PI) / 180
+  const dLng = ((b.lng - a.lng) * Math.PI) / 180
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos((a.lat * Math.PI) / 180) * Math.cos((b.lat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2
+  return 2 * R * Math.asin(Math.sqrt(h))
+}
+
+export function formatDistance(km: number) {
+  if (km < 1) return `${Math.round(km * 1000 / 10) * 10} m`
+  return `${km.toFixed(1).replace('.', ',')} km`
+}
+
+export function timeAgo(ts: number, now = Date.now()) {
+  const min = Math.floor((now - ts) / 60000)
+  if (min < 1) return 'agora'
+  if (min < 60) return `há ${min} min`
+  const h = Math.floor(min / 60)
+  if (h < 24) return `há ${h} h`
+  const d = Math.floor(h / 24)
+  if (d < 30) return `há ${d} ${d === 1 ? 'dia' : 'dias'}`
+  const m = Math.floor(d / 30)
+  if (m < 12) return `há ${m} ${m === 1 ? 'mês' : 'meses'}`
+  const y = Math.floor(d / 365)
+  return `há ${y} ${y === 1 ? 'ano' : 'anos'}`
+}
+
+export function locate(): Promise<LatLng> {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) return reject(new Error('Este aparelho não informa a localização.'))
+    navigator.geolocation.getCurrentPosition(
+      (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+      () => reject(new Error('Não foi possível obter sua localização. Verifique a permissão do navegador.')),
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
+    )
+  })
+}
+
+export const directionsUrl = (p: LatLng) =>
+  `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`

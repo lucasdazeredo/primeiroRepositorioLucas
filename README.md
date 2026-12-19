@@ -1,2 +1,39 @@
-# primeiroRepositorioLucas
-Primeiro contato com o Github - DH
+# Onde Tem Barra
+
+O mapa de quem treina na rua: barras, paralelas, praças e academias ao ar livre, mantidas por quem usa.
+
+Este repositório contém o protótipo funcional do app, um web app instalável (PWA) feito com React, Vite e Leaflet sobre mapas do OpenStreetMap. O piloto começa por Piracicaba, SP.
+
+## O que já funciona
+
+- Mapa com os locais e filtros por equipamento e condições (barra fixa, paralelas, iluminação etc.).
+- Cadastro de local: fotos, posição no mapa ou pelo GPS, tipo de local e o que tem lá.
+- Página do local: fotos, equipamentos, botão "Como chegar", confirmação de que o local ainda existe e relatos de mudanças ou problemas.
+- Lista de locais, ordenada por distância quando a localização está ativa.
+- Novidades: locais novos, confirmações e relatos.
+- Importação das academias ao ar livre já cadastradas no OpenStreetMap para a área visível do mapa.
+
+## Limitação importante do protótipo
+
+Os dados ficam guardados **somente no navegador de cada aparelho** (IndexedDB). Ainda não há servidor: um local cadastrado em um celular não aparece em outro, e não há login. Toda a leitura e gravação passa por `src/store.ts`, que é o arquivo a trocar quando entrar um backend (por exemplo, Supabase).
+
+## Como rodar
+
+Requer Node.js 20 ou mais recente.
+
+```bash
+npm install
+npm run dev      # abre em http://localhost:5173
+npm run build    # gera a versão de produção em dist/
+npm run preview  # serve a versão de produção
+```
+
+A câmera e o GPS do celular só funcionam em endereço `https` (ou em `localhost`).
+
+## Estrutura
+
+- `src/App.tsx`: telas de mapa, lista e novidades, e a navegação.
+- `src/components/`: mapa, filtros, página do local e formulário de cadastro.
+- `src/store.ts`: armazenamento dos locais.
+- `src/osm.ts`: importação do OpenStreetMap.
+- `src/types.ts`: tipos de local, equipamentos e condições.
