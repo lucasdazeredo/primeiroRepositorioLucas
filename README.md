@@ -30,6 +30,10 @@ npm run preview  # serve a versão de produção
 
 A câmera e o GPS do celular só funcionam em endereço `https` (ou em `localhost`).
 
+## Publicação no Cloudflare
+
+O arquivo `wrangler.toml` publica a pasta `dist/` como site estático. No painel do Cloudflare, conecte este repositório em Workers & Pages com o comando de build `npm run build` e o comando de publicação `npx wrangler deploy`. Pelo terminal, o equivalente é `npm run build && npx wrangler deploy`.
+
 ## Estrutura
 
 - `src/App.tsx`: telas de mapa, lista e novidades, e a navegação.
