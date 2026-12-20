@@ -57,6 +57,10 @@ export interface Report {
 export interface Place {
   id: string
   name: string
+  address?: string
+  city?: string
+  neighborhood?: string
+  state?: string
   type: PlaceType
   lat: number
   lng: number
@@ -70,3 +74,11 @@ export interface Place {
   source: 'user' | 'osm'
   osmId?: string
 }
+
+export const NO_CITY = 'Cidade não identificada'
+
+export const cityLabel = (p: Pick<Place, 'city' | 'state'>) =>
+  p.city ? (p.state ? `${p.city}, ${p.state}` : p.city) : NO_CITY
+
+export const NO_NEIGHBORHOOD = 'Bairro não identificado'
+export const neighborhoodLabel = (p: Pick<Place, 'neighborhood'>) => p.neighborhood ?? NO_NEIGHBORHOOD

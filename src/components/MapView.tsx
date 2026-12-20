@@ -7,6 +7,7 @@ import { pinSvg } from './Icons'
 
 export interface MapHandle {
   flyTo(p: LatLng, zoom?: number): void
+  fitTo(points: LatLng[]): void
   bounds(): Bounds
   center(): LatLng
   zoom(): number
@@ -55,6 +56,9 @@ export default function MapView({ places, selectedId, userPos, onSelect, handle 
     m.on('click', () => onSelectRef.current(null))
     handle.current = {
       flyTo: (p, zoom) => m.setView([p.lat, p.lng], zoom ?? Math.max(m.getZoom(), 15)),
+      fitTo: (points) => {
+        if (points.length) m.fitBounds(L.latLngBounds(points.map((p) => [p.lat, p.lng])), { padding: [60, 60], maxZoom: 15 })
+      },
       bounds: () => {
         const b = m.getBounds()
         return { south: b.getSouth(), west: b.getWest(), north: b.getNorth(), east: b.getEast() }

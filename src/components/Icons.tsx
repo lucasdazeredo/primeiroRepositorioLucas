@@ -27,6 +27,7 @@ const PATHS = {
   download: 'M12 4v11M7 11l5 5 5-5M5 20h14',
   camera: 'M3 8h4l2-3h6l2 3h4v12H3zM12 10a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z',
   check: 'M5 12.5l4.5 4.5L19 7.5',
+  image: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6',
 } as const
 
 export function Icon({ name, size = 22 }: { name: keyof typeof PATHS; size?: number }) {

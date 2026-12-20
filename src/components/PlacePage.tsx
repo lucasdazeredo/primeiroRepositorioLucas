@@ -1,9 +1,10 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { directionsUrl, distanceKm, formatDistance, timeAgo, type LatLng } from '../geo'
 import { compressPhoto } from '../photo'
 import { newId, removePlace, updatePlace } from '../store'
-import { CONDITIONS, EQUIPMENT, typeLabel, type Place } from '../types'
+import { CONDITIONS, EQUIPMENT, cityLabel, typeLabel, type Place } from '../types'
 import { Icon } from './Icons'
+import { usePhotoInputs } from './PhotoInputs'
 import { statusText } from './PlaceCard'
 
 interface Props {
@@ -15,7 +16,6 @@ interface Props {
 
 export default function PlacePage({ place, userPos, onBack, toast }: Props) {
   const [report, setReport] = useState('')
-  const fileRef = useRef<HTMLInputElement>(null)
   const equipment = EQUIPMENT.filter((e) => place.features.includes(e.key))
   const conditions = CONDITIONS.filter((c) => place.features.includes(c.key))
 
@@ -38,6 +38,8 @@ export default function PlacePage({ place, userPos, onBack, toast }: Props) {
       toast('Não foi possível salvar a foto.')
     }
   }
+
+  const photoInputs = usePhotoInputs(addPhotos)
 
   const sendReport = (e: React.FormEvent) => {
     e.preventDefault()
@@ -82,6 +84,13 @@ export default function PlacePage({ place, userPos, onBack, toast }: Props) {
         <header className="stack-8">
           <span className="badge">{typeLabel(place.type)}</span>
           <h1>{place.name}</h1>
+          {place.address && <p className="text">{place.address}</p>}
+          {place.city && (
+            <p className="text">
+              {place.neighborhood && <>{place.neighborhood}, </>}
+              {cityLabel(place)}
+            </p>
+          )}
           <p className="muted">
             {userPos && <>a {formatDistance(distanceKm(userPos, place))} de você · </>}
             <span className={place.confirmedAt ? 'ok' : ''}>{statusText(place)}</span>
@@ -96,20 +105,13 @@ export default function PlacePage({ place, userPos, onBack, toast }: Props) {
           <button className="btn btn-line grow" onClick={confirm}>
             <Icon name="check" size={18} /> Ainda existe
           </button>
-          <button className="btn btn-line icon-only" aria-label="Adicionar foto" onClick={() => fileRef.current?.click()}>
+          <button className="btn btn-line icon-only" aria-label="Tirar foto" onClick={photoInputs.openCamera}>
             <Icon name="camera" size={20} />
           </button>
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/*"
-            multiple
-            hidden
-            onChange={(e) => {
-              addPhotos(e.target.files)
-              e.target.value = ''
-            }}
-          />
+          <button className="btn btn-line icon-only" aria-label="Escolher foto da galeria" onClick={photoInputs.openGallery}>
+            <Icon name="image" size={20} />
+          </button>
+          {photoInputs.inputs}
         </div>
 
         <section>
