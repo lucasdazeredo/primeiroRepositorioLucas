@@ -32,7 +32,7 @@ A câmera e o GPS do celular só funcionam em endereço `https` (ou em `localhos
 
 ## Publicação no Cloudflare
 
-O site é publicado pelo Cloudflare Pages, conectado a este repositório. Configuração do projeto no painel: comando de build `npm run build` e diretório de saída `dist`. O arquivo `wrangler.toml` registra o mesmo diretório de saída.
+O site é publicado como um Worker do Cloudflare com arquivos estáticos, conectado a este repositório. Configuração do projeto no painel: comando de build `npm run build` e comando de deploy `npx wrangler deploy`. O arquivo `wrangler.toml` aponta para a pasta `dist/`.
 
 ## Estrutura
 
