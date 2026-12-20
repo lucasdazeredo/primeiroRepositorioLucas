@@ -32,7 +32,7 @@ A câmera e o GPS do celular só funcionam em endereço `https` (ou em `localhos
 
 ## Publicação no Cloudflare
 
-O arquivo `wrangler.toml` publica a pasta `dist/` como site estático. No painel do Cloudflare, conecte este repositório em Workers & Pages com o comando de build `npm run build` e o comando de publicação `npx wrangler deploy`. Pelo terminal, o equivalente é `npm run build && npx wrangler deploy`.
+O site é publicado pelo Cloudflare Pages, conectado a este repositório. Configuração do projeto no painel: comando de build `npm run build` e diretório de saída `dist`. O arquivo `wrangler.toml` registra o mesmo diretório de saída.
 
 ## Estrutura
 
