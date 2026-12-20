@@ -1,5 +1,5 @@
 import { distanceKm, formatDistance, timeAgo, type LatLng } from '../geo'
-import { featureLabel, typeLabel, type Place } from '../types'
+import { cityLabel, featureLabel, typeLabel, type Place } from '../types'
 
 export function statusText(p: Place) {
   if (p.confirmedAt) return `confirmado ${timeAgo(p.confirmedAt)}`
@@ -14,6 +14,12 @@ export default function PlaceCard({ place, userPos }: { place: Place; userPos: L
         <div className="card-title">
           <h2>{place.name}</h2>
           <p className="muted">
+            {place.city && (
+              <>
+                {place.neighborhood && <>{place.neighborhood}, </>}
+                {cityLabel(place)} ·{' '}
+              </>
+            )}
             {typeLabel(place.type)} · {statusText(place)}
           </p>
         </div>

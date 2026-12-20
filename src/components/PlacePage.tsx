@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { directionsUrl, distanceKm, formatDistance, timeAgo, type LatLng } from '../geo'
 import { compressPhoto } from '../photo'
 import { newId, removePlace, updatePlace } from '../store'
-import { CONDITIONS, EQUIPMENT, typeLabel, type Place } from '../types'
+import { CONDITIONS, EQUIPMENT, cityLabel, typeLabel, type Place } from '../types'
 import { Icon } from './Icons'
 import { usePhotoInputs } from './PhotoInputs'
 import { statusText } from './PlaceCard'
@@ -85,6 +85,12 @@ export default function PlacePage({ place, userPos, onBack, toast }: Props) {
           <span className="badge">{typeLabel(place.type)}</span>
           <h1>{place.name}</h1>
           {place.address && <p className="text">{place.address}</p>}
+          {place.city && (
+            <p className="text">
+              {place.neighborhood && <>{place.neighborhood}, </>}
+              {cityLabel(place)}
+            </p>
+          )}
           <p className="muted">
             {userPos && <>a {formatDistance(distanceKm(userPos, place))} de você · </>}
             <span className={place.confirmedAt ? 'ok' : ''}>{statusText(place)}</span>

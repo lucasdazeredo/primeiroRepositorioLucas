@@ -7,8 +7,8 @@ import PlaceCard from './components/PlaceCard'
 import PlacePage from './components/PlacePage'
 import { distanceKm, locate, timeAgo, type LatLng } from './geo'
 import { fetchOsmPlaces } from './osm'
-import { addPlaces, useLoaded, usePlaces } from './store'
-import type { Feature, Place } from './types'
+import { addPlaces, backfillCities, useLoaded, usePlaces } from './store'
+import { cityLabel, neighborhoodLabel, type Feature, type Place } from './types'
 
 type Route =
   | { name: 'map' }
@@ -35,6 +35,8 @@ export default function App() {
   const loaded = useLoaded()
   const [route, setRoute] = useState<Route>(() => parseRoute(window.location.hash))
   const [filters, setFilters] = useState<Feature[]>([])
+  const [city, setCity] = useState('')
+  const [hood, setHood] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [userPos, setUserPos] = useState<LatLng | null>(null)
   const [toastMsg, setToastMsg] = useState('')
@@ -57,9 +59,57 @@ export default function App() {
     toastTimer.current = window.setTimeout(() => setToastMsg(''), 3500)
   }, [])
 
+  // Cidades com locais cadastrados, em ordem alfabética, com a contagem de cada uma.
+  const cities = useMemo(() => {
+    const count = new Map<string, number>()
+    for (const p of places) count.set(cityLabel(p), (count.get(cityLabel(p)) ?? 0) + 1)
+    return [...count].sort((a, b) => a[0].localeCompare(b[0], 'pt-BR'))
+  }, [places])
+  const activeCity = cities.some(([c]) => c === city) ? city : ''
+
+  // Bairros da cidade escolhida.
+  const hoods = useMemo(() => {
+    const count = new Map<string, number>()
+    for (const p of places)
+      if (activeCity && cityLabel(p) === activeCity)
+        count.set(neighborhoodLabel(p), (count.get(neighborhoodLabel(p)) ?? 0) + 1)
+    return [...count].sort((a, b) => a[0].localeCompare(b[0], 'pt-BR'))
+  }, [places, activeCity])
+  const activeHood = hoods.some(([h]) => h === hood) ? hood : ''
+
   const visible = useMemo(
-    () => places.filter((p) => filters.every((f) => p.features.includes(f))),
-    [places, filters],
+    () =>
+      places.filter(
+        (p) =>
+          (!activeCity || cityLabel(p) === activeCity) &&
+          (!activeHood || neighborhoodLabel(p) === activeHood) &&
+          filters.every((f) => p.features.includes(f)),
+      ),
+    [places, filters, activeCity, activeHood],
+  )
+
+  const pickCity = (next: string) => {
+    setCity(next)
+    setHood('')
+    setSelectedId(null)
+    if (next) mapHandle.current?.fitTo(places.filter((p) => cityLabel(p) === next))
+  }
+
+  const pickHood = (next: string) => {
+    setHood(next)
+    setSelectedId(null)
+    mapHandle.current?.fitTo(
+      places.filter((p) => cityLabel(p) === activeCity && (!next || neighborhoodLabel(p) === next)),
+    )
+  }
+
+  const areaFilter = (
+    <div className="area-filter">
+      <AreaSelect label="Cidade" all={`Todas as cidades (${places.length})`} options={cities} value={activeCity} onChange={pickCity} />
+      {activeCity && hoods.length > 0 && (
+        <AreaSelect label="Bairro" all="Todos os bairros" options={hoods} value={activeHood} onChange={pickHood} />
+      )}
+    </div>
   )
   const selected = visible.find((p) => p.id === selectedId) ?? null
 
@@ -85,7 +135,10 @@ export default function App() {
       const found = await fetchOsmPlaces(map.bounds())
       const known = new Set(places.map((p) => p.osmId).filter(Boolean))
       const fresh = found.filter((p) => !known.has(p.osmId))
-      if (fresh.length) await addPlaces(fresh)
+      if (fresh.length) {
+        await addPlaces(fresh)
+        backfillCities()
+      }
       toast(
         fresh.length
           ? `${fresh.length} ${fresh.length === 1 ? 'local importado' : 'locais importados'} do OpenStreetMap.`
@@ -107,6 +160,8 @@ export default function App() {
           onClose={() => go('/')}
           onCreated={(id) => {
             setFilters([])
+            setCity('')
+            setHood('')
             setSelectedId(id)
             go('/')
           }}
@@ -161,6 +216,7 @@ export default function App() {
                 {visible.length} {visible.length === 1 ? 'local' : 'locais'}
               </span>
             </div>
+            {places.length > 0 && areaFilter}
             <Filters active={filters} onChange={setFilters} />
           </div>
 
@@ -207,7 +263,14 @@ export default function App() {
       )}
 
       {route.name === 'list' && (
-        <ListPage places={visible} total={places.length} userPos={userPos} filters={filters} setFilters={setFilters} />
+        <ListPage
+          places={visible}
+          total={places.length}
+          userPos={userPos}
+          filters={filters}
+          setFilters={setFilters}
+          areaFilter={areaFilter}
+        />
       )}
       {route.name === 'feed' && <FeedPage places={places} />}
 
@@ -238,52 +301,97 @@ function Toast({ msg }: { msg: string }) {
   )
 }
 
+function AreaSelect({
+  label,
+  all,
+  options,
+  value,
+  onChange,
+}: {
+  label: string
+  all: string
+  options: [string, number][]
+  value: string
+  onChange(next: string): void
+}) {
+  return (
+    <select className="area-select" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">{all}</option>
+      {options.map(([name, n]) => (
+        <option key={name} value={name}>
+          {name} ({n})
+        </option>
+      ))}
+    </select>
+  )
+}
+
 function ListPage({
   places,
   total,
   userPos,
   filters,
   setFilters,
+  areaFilter,
 }: {
   places: Place[]
   total: number
   userPos: LatLng | null
   filters: Feature[]
   setFilters(f: Feature[]): void
+  areaFilter: React.ReactNode
 }) {
   const sorted = useMemo(() => {
     const copy = [...places]
     if (userPos) copy.sort((a, b) => distanceKm(userPos, a) - distanceKm(userPos, b))
-    else copy.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+    else
+      copy.sort(
+        (a, b) =>
+          neighborhoodLabel(a).localeCompare(neighborhoodLabel(b), 'pt-BR') || a.name.localeCompare(b.name, 'pt-BR'),
+      )
     return copy
   }, [places, userPos])
+  // Agrupa por cidade, mantendo a ordem (distância ou alfabética) dentro de cada grupo.
+  const groups = useMemo(() => {
+    const by = new Map<string, Place[]>()
+    for (const p of sorted) by.set(cityLabel(p), [...(by.get(cityLabel(p)) ?? []), p])
+    return userPos ? [...by] : [...by].sort((a, b) => a[0].localeCompare(b[0], 'pt-BR'))
+  }, [sorted, userPos])
   return (
     <main className="page with-tabs">
       <div className="page-body">
         <header className="stack-8">
           <h1>Locais</h1>
           <p className="muted">
-            {userPos ? 'Do mais perto para o mais longe' : 'Em ordem alfabética. Use sua localização no mapa para ordenar por distância.'}
+            {userPos ? 'Por cidade, do mais perto para o mais longe' : 'Por cidade e bairro, em ordem alfabética. Use sua localização no mapa para ordenar por distância.'}
           </p>
         </header>
+        {areaFilter}
         <Filters active={filters} onChange={setFilters} />
         {sorted.length === 0 ? (
           <p className="text">
             {total === 0 ? 'Nenhum local cadastrado ainda.' : 'Nenhum local com todos os filtros escolhidos.'}
           </p>
         ) : (
-          <ul className="place-list">
-            {sorted.map((p) => (
-              <li key={p.id}>
-                <a href={`#/local/${p.id}`} className="place-item">
-                  {p.photos[0] && <img src={p.photos[0]} alt="" />}
-                  <div className="grow">
-                    <PlaceCard place={p} userPos={userPos} />
-                  </div>
-                </a>
-              </li>
-            ))}
-          </ul>
+          groups.map(([cityName, items]) => (
+            <section key={cityName}>
+              <h2>
+                {cityName} <span className="group-count">{items.length}</span>
+              </h2>
+              <ul className="place-list">
+                {items.map((p) => (
+                  <li key={p.id}>
+                    <a href={`#/local/${p.id}`} className="place-item">
+                      {p.photos[0] && <img src={p.photos[0]} alt="" />}
+                      <div className="grow">
+                        <PlaceCard place={p} userPos={userPos} />
+                      </div>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))
         )}
         <a className="btn btn-primary" href="#/novo">
           Adicionar local

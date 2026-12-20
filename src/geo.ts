@@ -68,8 +68,15 @@ export async function geocode(address: string, near: LatLng): Promise<LatLng | n
   return { lat: Number(hits[0].lat), lng: Number(hits[0].lon) }
 }
 
-// Converte coordenadas em um endereço legível (rua, número, bairro, cidade).
-export async function reverseGeocode(p: LatLng): Promise<string | null> {
+export interface PlaceInfo {
+  address: string | null
+  city: string | null
+  neighborhood: string | null
+  state: string | null
+}
+
+// Descobre endereço, bairro, cidade e UF de um ponto, pela busca do OpenStreetMap (Nominatim).
+export async function reverseGeocode(p: LatLng): Promise<PlaceInfo> {
   const params = new URLSearchParams({
     lat: String(p.lat),
     lon: String(p.lng),
@@ -79,9 +86,12 @@ export async function reverseGeocode(p: LatLng): Promise<string | null> {
   })
   const res = await fetch(`https://nominatim.openstreetmap.org/reverse?${params}`)
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
-  const a = ((await res.json()) as { address?: Record<string, string> }).address
-  if (!a) return null
+  const a = ((await res.json()) as { address?: Record<string, string> }).address ?? {}
+  const city = a.city ?? a.town ?? a.village ?? a.municipality ?? null
+  const iso = a['ISO3166-2-lvl4']
+  const state = iso?.startsWith('BR-') ? iso.slice(3) : (a.state ?? null)
   const street = [a.road ?? a.pedestrian ?? a.footway, a.house_number].filter(Boolean).join(', ')
-  const parts = [street, a.suburb ?? a.neighbourhood, a.city ?? a.town ?? a.village ?? a.municipality]
-  return parts.filter(Boolean).join(', ') || null
+  const neighborhood = a.suburb ?? a.neighbourhood ?? a.quarter ?? a.city_district ?? null
+  const address = [street, neighborhood, city].filter(Boolean).join(', ') || null
+  return { address, city, neighborhood, state }
 }

@@ -1,5 +1,6 @@
 import { get, set } from 'idb-keyval'
 import { useSyncExternalStore } from 'react'
+import { reverseGeocode } from './geo'
 import type { Place } from './types'
 
 // Protótipo: os dados ficam só neste aparelho (IndexedDB do navegador).
@@ -47,4 +48,34 @@ export function usePlaces() {
 
 export function useLoaded() {
   return useSyncExternalStore(subscribe, () => loaded)
+}
+
+// Preenche cidade, bairro e UF dos locais que ainda não têm (importados ou antigos).
+// Uma consulta por segundo, para respeitar o limite do serviço gratuito.
+let backfilling = false
+export async function backfillCities() {
+  if (backfilling) return
+  backfilling = true
+  try {
+    for (const id of places.filter((p) => !p.city).map((p) => p.id)) {
+      const place = places.find((p) => p.id === id)
+      if (!place || place.city) continue
+      try {
+        const info = await reverseGeocode(place)
+        if (info.city) {
+          await updatePlace(id, (p) => ({
+            ...p,
+            city: info.city!,
+            neighborhood: info.neighborhood ?? undefined,
+            state: info.state ?? undefined,
+          }))
+        }
+      } catch {
+        break // sem rede ou serviço fora do ar: tenta de novo na próxima abertura
+      }
+      await new Promise((r) => setTimeout(r, 1100))
+    }
+  } finally {
+    backfilling = false
+  }
 }

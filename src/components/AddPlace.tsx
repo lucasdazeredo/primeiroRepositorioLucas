@@ -48,7 +48,7 @@ export default function AddPlace({ onClose, onCreated, toast }: Props) {
       map.current?.setView([p.lat, p.lng], 18)
       if (!address.trim()) {
         // Preenche o endereço a partir do GPS; a pessoa confere e corrige se precisar.
-        const found = await reverseGeocode(p).catch(() => null)
+        const found = (await reverseGeocode(p).catch(() => null))?.address
         if (found) {
           setAddress(found)
           lastSearched.current = found
@@ -107,11 +107,16 @@ export default function AddPlace({ onClose, onCreated, toast }: Props) {
     setSaving(true)
     const now = Date.now()
     const id = newId()
+    // Cidade e bairro vêm da posição confirmada no mapa. Se a consulta falhar, é preenchida depois.
+    const info = await reverseGeocode(pos.current).catch(() => null)
     try {
       await addPlace({
         id,
         name: name.trim(),
         address: address.trim(),
+        city: info?.city ?? undefined,
+        neighborhood: info?.neighborhood ?? undefined,
+        state: info?.state ?? undefined,
         type,
         lat: pos.current.lat,
         lng: pos.current.lng,
