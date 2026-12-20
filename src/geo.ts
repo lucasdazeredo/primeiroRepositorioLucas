@@ -67,3 +67,21 @@ export async function geocode(address: string, near: LatLng): Promise<LatLng | n
   if (!hits.length) return null
   return { lat: Number(hits[0].lat), lng: Number(hits[0].lon) }
 }
+
+// Converte coordenadas em um endereço legível (rua, número, bairro, cidade).
+export async function reverseGeocode(p: LatLng): Promise<string | null> {
+  const params = new URLSearchParams({
+    lat: String(p.lat),
+    lon: String(p.lng),
+    format: 'jsonv2',
+    zoom: '18',
+    'accept-language': 'pt-BR',
+  })
+  const res = await fetch(`https://nominatim.openstreetmap.org/reverse?${params}`)
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  const a = ((await res.json()) as { address?: Record<string, string> }).address
+  if (!a) return null
+  const street = [a.road ?? a.pedestrian ?? a.footway, a.house_number].filter(Boolean).join(', ')
+  const parts = [street, a.suburb ?? a.neighbourhood, a.city ?? a.town ?? a.village ?? a.municipality]
+  return parts.filter(Boolean).join(', ') || null
+}

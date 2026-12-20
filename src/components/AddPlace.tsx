@@ -1,6 +1,6 @@
 import L from 'leaflet'
 import { useEffect, useRef, useState } from 'react'
-import { geocode, locate, type LatLng } from '../geo'
+import { geocode, locate, reverseGeocode, type LatLng } from '../geo'
 import { compressPhoto } from '../photo'
 import { addPlace, newId } from '../store'
 import { CONDITIONS, EQUIPMENT, PLACE_TYPES, type Feature, type PlaceType } from '../types'
@@ -22,6 +22,7 @@ export default function AddPlace({ onClose, onCreated, toast }: Props) {
   const [name, setName] = useState('')
   const [address, setAddress] = useState('')
   const [searching, setSearching] = useState(false)
+  const lastSearched = useRef('')
   const [type, setType] = useState<PlaceType>('academia_ar_livre')
   const [features, setFeatures] = useState<Feature[]>([])
   const [notes, setNotes] = useState('')
@@ -45,6 +46,14 @@ export default function AddPlace({ onClose, onCreated, toast }: Props) {
     try {
       const p = await locate()
       map.current?.setView([p.lat, p.lng], 18)
+      if (!address.trim()) {
+        // Preenche o endereço a partir do GPS; a pessoa confere e corrige se precisar.
+        const found = await reverseGeocode(p).catch(() => null)
+        if (found) {
+          setAddress(found)
+          lastSearched.current = found
+        }
+      }
     } catch (e) {
       toast((e as Error).message)
     } finally {
@@ -55,11 +64,12 @@ export default function AddPlace({ onClose, onCreated, toast }: Props) {
   const findAddress = async () => {
     const q = address.trim()
     if (!q) return
+    lastSearched.current = q
     setSearching(true)
     try {
       const p = await geocode(q, pos.current)
       if (p) map.current?.setView([p.lat, p.lng], 18)
-      else toast('Endereço não encontrado. Tente incluir a cidade ou arraste o mapa.')
+      else toast('Não achei esse endereço no mapa. Inclua a cidade ou arraste o mapa até o local.')
     } catch {
       toast('Não foi possível buscar o endereço agora. Arraste o mapa até o local.')
     } finally {
@@ -89,6 +99,11 @@ export default function AddPlace({ onClose, onCreated, toast }: Props) {
       document.getElementById('name')?.focus()
       return
     }
+    if (!address.trim()) {
+      toast('Informe o endereço do local.')
+      document.getElementById('address')?.focus()
+      return
+    }
     setSaving(true)
     const now = Date.now()
     const id = newId()
@@ -96,7 +111,7 @@ export default function AddPlace({ onClose, onCreated, toast }: Props) {
       await addPlace({
         id,
         name: name.trim(),
-        address: address.trim() || undefined,
+        address: address.trim(),
         type,
         lat: pos.current.lat,
         lng: pos.current.lng,
@@ -119,7 +134,7 @@ export default function AddPlace({ onClose, onCreated, toast }: Props) {
   }
 
   return (
-    <form className="page" onSubmit={submit}>
+    <form className="page" onSubmit={submit} noValidate>
       <div className="topbar">
         <button type="button" className="icon-btn" aria-label="Fechar" onClick={onClose}>
           <Icon name="close" />
@@ -147,7 +162,51 @@ export default function AddPlace({ onClose, onCreated, toast }: Props) {
         </section>
 
         <section>
-          <h2>1. Fotos</h2>
+          <h2>1. Onde fica</h2>
+          <label htmlFor="address" className="label">
+            Endereço
+          </label>
+          <div className="field-row">
+            <input
+              id="address"
+              type="text"
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              onBlur={() => {
+                if (address.trim() !== lastSearched.current) findAddress()
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  findAddress()
+                }
+              }}
+              placeholder="Ex.: Av. Beira Rio, 500, Piracicaba"
+              maxLength={160}
+              autoComplete="street-address"
+              required
+            />
+            <button type="button" className="btn btn-line" onClick={findAddress} disabled={searching || !address.trim()}>
+              {searching ? 'Buscando…' : 'Ver no mapa'}
+            </button>
+          </div>
+          <button type="button" className="btn btn-line" onClick={useMyLocation} disabled={locating}>
+            <Icon name="target" size={18} />
+            {locating ? 'Localizando…' : 'Estou no local: usar meu GPS'}
+          </button>
+          <p className="small muted">
+            Confira no mapa se o marcador está no lugar certo. Se precisar, arraste o mapa para ajustar.
+          </p>
+          <div className="mini-map-wrap">
+            <div ref={mapEl} className="mini-map" />
+            <div className="crosshair">
+              <Logo size={38} />
+            </div>
+          </div>
+        </section>
+
+        <section>
+          <h2>2. Fotos</h2>
           <div className="photo-grid">
             {photos.map((src, i) => (
               <div key={i} className="thumb">
@@ -173,43 +232,6 @@ export default function AddPlace({ onClose, onCreated, toast }: Props) {
           {photoInputs.inputs}
         </section>
 
-        <section>
-          <h2>2. Onde fica</h2>
-          <p className="small muted">Arraste o mapa até o marcador ficar em cima do local.</p>
-          <div className="mini-map-wrap">
-            <div ref={mapEl} className="mini-map" />
-            <div className="crosshair">
-              <Logo size={38} />
-            </div>
-          </div>
-          <button type="button" className="btn btn-line" onClick={useMyLocation} disabled={locating}>
-            <Icon name="target" size={18} />
-            {locating ? 'Localizando…' : 'Usar minha localização atual'}
-          </button>
-          <label htmlFor="address" className="label">
-            Endereço (opcional)
-          </label>
-          <div className="field-row">
-            <input
-              id="address"
-              type="text"
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault()
-                  findAddress()
-                }
-              }}
-              placeholder="Ex.: Av. Beira Rio, 500, Piracicaba"
-              maxLength={160}
-              autoComplete="street-address"
-            />
-            <button type="button" className="btn btn-line" onClick={findAddress} disabled={searching || !address.trim()}>
-              {searching ? 'Buscando…' : 'Ver no mapa'}
-            </button>
-          </div>
-        </section>
 
         <section>
           <h2>3. Tipo de local</h2>
