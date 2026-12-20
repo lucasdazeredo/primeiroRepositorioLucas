@@ -84,6 +84,7 @@ export default function PlacePage({ place, userPos, onBack, toast }: Props) {
         <header className="stack-8">
           <span className="badge">{typeLabel(place.type)}</span>
           <h1>{place.name}</h1>
+          {place.address && <p className="text">{place.address}</p>}
           <p className="muted">
             {userPos && <>a {formatDistance(distanceKm(userPos, place))} de você · </>}
             <span className={place.confirmedAt ? 'ok' : ''}>{statusText(place)}</span>

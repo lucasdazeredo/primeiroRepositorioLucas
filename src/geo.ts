@@ -49,3 +49,21 @@ export function locate(): Promise<LatLng> {
 
 export const directionsUrl = (p: LatLng) =>
   `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`
+
+// Converte um endereço digitado em coordenadas, usando a busca do OpenStreetMap (Nominatim).
+export async function geocode(address: string, near: LatLng): Promise<LatLng | null> {
+  const d = 0.5
+  const params = new URLSearchParams({
+    q: address,
+    format: 'jsonv2',
+    limit: '1',
+    countrycodes: 'br',
+    'accept-language': 'pt-BR',
+    viewbox: `${near.lng - d},${near.lat + d},${near.lng + d},${near.lat - d}`,
+  })
+  const res = await fetch(`https://nominatim.openstreetmap.org/search?${params}`)
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  const hits = (await res.json()) as { lat: string; lon: string }[]
+  if (!hits.length) return null
+  return { lat: Number(hits[0].lat), lng: Number(hits[0].lon) }
+}

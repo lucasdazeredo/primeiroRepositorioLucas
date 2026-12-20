@@ -57,6 +57,7 @@ export interface Report {
 export interface Place {
   id: string
   name: string
+  address?: string
   type: PlaceType
   lat: number
   lng: number
