@@ -6,6 +6,7 @@ import { addPlace, newId } from '../store'
 import { CONDITIONS, EQUIPMENT, PLACE_TYPES, type Feature, type PlaceType } from '../types'
 import { Icon, Logo } from './Icons'
 import { createBaseMap, lastView } from './MapView'
+import { usePhotoInputs } from './PhotoInputs'
 
 interface Props {
   onClose(): void
@@ -17,7 +18,6 @@ export default function AddPlace({ onClose, onCreated, toast }: Props) {
   const mapEl = useRef<HTMLDivElement>(null)
   const map = useRef<L.Map | null>(null)
   const pos = useRef<LatLng>(lastView.center)
-  const fileRef = useRef<HTMLInputElement>(null)
   const [photos, setPhotos] = useState<string[]>([])
   const [name, setName] = useState('')
   const [type, setType] = useState<PlaceType>('academia_ar_livre')
@@ -59,6 +59,8 @@ export default function AddPlace({ onClose, onCreated, toast }: Props) {
       toast('Não foi possível ler a foto.')
     }
   }
+
+  const photoInputs = usePhotoInputs(pickPhotos)
 
   const toggle = (f: Feature) =>
     setFeatures((cur) => (cur.includes(f) ? cur.filter((k) => k !== f) : [...cur, f]))
@@ -127,22 +129,16 @@ export default function AddPlace({ onClose, onCreated, toast }: Props) {
                 </button>
               </div>
             ))}
-            <button type="button" className="add-photo" onClick={() => fileRef.current?.click()}>
+            <button type="button" className="add-photo" onClick={photoInputs.openCamera}>
               <Icon name="camera" size={24} />
-              {photos.length ? 'Mais fotos' : 'Tirar ou escolher foto'}
+              Tirar foto
+            </button>
+            <button type="button" className="add-photo" onClick={photoInputs.openGallery}>
+              <Icon name="image" size={24} />
+              Galeria
             </button>
           </div>
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/*"
-            multiple
-            hidden
-            onChange={(e) => {
-              pickPhotos(e.target.files)
-              e.target.value = ''
-            }}
-          />
+          {photoInputs.inputs}
         </section>
 
         <section>
