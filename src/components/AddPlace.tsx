@@ -1,0 +1,215 @@
+import L from 'leaflet'
+import { useEffect, useRef, useState } from 'react'
+import { locate, type LatLng } from '../geo'
+import { compressPhoto } from '../photo'
+import { addPlace, newId } from '../store'
+import { CONDITIONS, EQUIPMENT, PLACE_TYPES, type Feature, type PlaceType } from '../types'
+import { Icon, Logo } from './Icons'
+import { createBaseMap, lastView } from './MapView'
+
+interface Props {
+  onClose(): void
+  onCreated(id: string): void
+  toast(msg: string): void
+}
+
+export default function AddPlace({ onClose, onCreated, toast }: Props) {
+  const mapEl = useRef<HTMLDivElement>(null)
+  const map = useRef<L.Map | null>(null)
+  const pos = useRef<LatLng>(lastView.center)
+  const fileRef = useRef<HTMLInputElement>(null)
+  const [photos, setPhotos] = useState<string[]>([])
+  const [name, setName] = useState('')
+  const [type, setType] = useState<PlaceType>('academia_ar_livre')
+  const [features, setFeatures] = useState<Feature[]>([])
+  const [notes, setNotes] = useState('')
+  const [locating, setLocating] = useState(false)
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    const m = createBaseMap(mapEl.current!, lastView.center, Math.max(lastView.zoom, 16))
+    map.current = m
+    m.on('move', () => {
+      const c = m.getCenter()
+      pos.current = { lat: c.lat, lng: c.lng }
+    })
+    return () => {
+      m.remove()
+    }
+  }, [])
+
+  const useMyLocation = async () => {
+    setLocating(true)
+    try {
+      const p = await locate()
+      map.current?.setView([p.lat, p.lng], 18)
+    } catch (e) {
+      toast((e as Error).message)
+    } finally {
+      setLocating(false)
+    }
+  }
+
+  const pickPhotos = async (files: FileList | null) => {
+    if (!files?.length) return
+    try {
+      const next = await Promise.all([...files].map((f) => compressPhoto(f)))
+      setPhotos((p) => [...p, ...next])
+    } catch {
+      toast('Não foi possível ler a foto.')
+    }
+  }
+
+  const toggle = (f: Feature) =>
+    setFeatures((cur) => (cur.includes(f) ? cur.filter((k) => k !== f) : [...cur, f]))
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!name.trim()) {
+      toast('Dê um nome ao local.')
+      document.getElementById('name')?.focus()
+      return
+    }
+    setSaving(true)
+    const now = Date.now()
+    const id = newId()
+    try {
+      await addPlace({
+        id,
+        name: name.trim(),
+        type,
+        lat: pos.current.lat,
+        lng: pos.current.lng,
+        features,
+        notes: notes.trim(),
+        photos,
+        createdAt: now,
+        confirmedAt: now,
+        confirmations: 1,
+        reports: [],
+        source: 'user',
+      })
+      lastView.center = pos.current
+      toast('Local publicado.')
+      onCreated(id)
+    } catch {
+      setSaving(false)
+      toast('Não foi possível salvar. O armazenamento do aparelho pode estar cheio.')
+    }
+  }
+
+  return (
+    <form className="page" onSubmit={submit}>
+      <div className="topbar">
+        <button type="button" className="icon-btn" aria-label="Fechar" onClick={onClose}>
+          <Icon name="close" />
+        </button>
+        <h1 className="h-small">Adicionar local</h1>
+      </div>
+      <div className="page-body">
+        <p className="text">
+          Leva menos de um minuto. Vale qualquer lugar onde dá para treinar, mesmo sem equipamento
+          próprio de calistenia.
+        </p>
+
+        <section>
+          <h2>1. Fotos</h2>
+          <div className="photo-grid">
+            {photos.map((src, i) => (
+              <div key={i} className="thumb">
+                <img src={src} alt={`Foto ${i + 1}`} />
+                <button
+                  type="button"
+                  aria-label={`Remover foto ${i + 1}`}
+                  onClick={() => setPhotos((p) => p.filter((_, j) => j !== i))}
+                >
+                  <Icon name="close" size={14} />
+                </button>
+              </div>
+            ))}
+            <button type="button" className="add-photo" onClick={() => fileRef.current?.click()}>
+              <Icon name="camera" size={24} />
+              {photos.length ? 'Mais fotos' : 'Tirar ou escolher foto'}
+            </button>
+          </div>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            multiple
+            hidden
+            onChange={(e) => {
+              pickPhotos(e.target.files)
+              e.target.value = ''
+            }}
+          />
+        </section>
+
+        <section>
+          <h2>2. Onde fica</h2>
+          <p className="small muted">Arraste o mapa até o marcador ficar em cima do local.</p>
+          <div className="mini-map-wrap">
+            <div ref={mapEl} className="mini-map" />
+            <div className="crosshair">
+              <Logo size={38} />
+            </div>
+          </div>
+          <button type="button" className="btn btn-line" onClick={useMyLocation} disabled={locating}>
+            <Icon name="target" size={18} />
+            {locating ? 'Localizando…' : 'Usar minha localização atual'}
+          </button>
+          <label htmlFor="name" className="label">
+            Nome do local
+          </label>
+          <input
+            id="name"
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Ex.: Praça do bairro, pista do parque"
+            maxLength={80}
+          />
+        </section>
+
+        <section>
+          <h2>3. Tipo de local</h2>
+          <div className="grid-2">
+            {PLACE_TYPES.map((t) => (
+              <label key={t.key} className="option">
+                <input type="radio" name="type" checked={type === t.key} onChange={() => setType(t.key)} />
+                {t.label}
+              </label>
+            ))}
+          </div>
+        </section>
+
+        <section>
+          <h2>4. O que tem lá</h2>
+          <div className="grid-2">
+            {[...EQUIPMENT, ...CONDITIONS].map((f) => (
+              <label key={f.key} className="option">
+                <input type="checkbox" checked={features.includes(f.key)} onChange={() => toggle(f.key)} />
+                {f.label}
+              </label>
+            ))}
+          </div>
+          <label htmlFor="notes" className="label">
+            Observações (opcional)
+          </label>
+          <textarea
+            id="notes"
+            rows={3}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="Ex.: alturas das barras, tipo de piso, melhor horário"
+            maxLength={500}
+          />
+        </section>
+
+        <button className="btn btn-primary big" disabled={saving}>
+          {saving ? 'Publicando…' : 'Publicar local'}
+        </button>
+      </div>
+    </form>
+  )
+}
