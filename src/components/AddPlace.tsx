@@ -4,7 +4,7 @@ import { geocode, locate, reverseGeocode, type LatLng } from '../geo'
 import { compressPhoto } from '../photo'
 import { addPlace, newId } from '../store'
 import { CONDITIONS, EQUIPMENT, PLACE_TYPES, type Feature, type PlaceType } from '../types'
-import { Icon, Logo } from './Icons'
+import { Icon, Pin } from './Icons'
 import { createBaseMap, lastView } from './MapView'
 import { usePhotoInputs } from './PhotoInputs'
 
@@ -13,6 +13,16 @@ interface Props {
   onCreated(id: string): void
   toast(msg: string): void
 }
+
+const Step = ({ n, title, hint }: { n: number; title: string; hint?: string }) => (
+  <div className="step-head">
+    <span className="step-n">{n}</span>
+    <div>
+      <h2>{title}</h2>
+      {hint && <p className="small muted">{hint}</p>}
+    </div>
+  </div>
+)
 
 export default function AddPlace({ onClose, onCreated, toast }: Props) {
   const mapEl = useRef<HTMLDivElement>(null)
@@ -147,29 +157,28 @@ export default function AddPlace({ onClose, onCreated, toast }: Props) {
         <h1 className="h-small">Adicionar local</h1>
       </div>
       <div className="page-body">
-        <p className="text">
+        <p className="text muted-ink">
           Leva menos de um minuto. Vale qualquer lugar onde dá para treinar, mesmo sem equipamento
           próprio de calistenia.
         </p>
 
-        <section>
-          <label htmlFor="name" className="label">
-            Nome do local
-          </label>
+        <section className="card">
+          <Step n={1} title="Nome do local" hint="O nome pelo qual o lugar é conhecido." />
           <input
             id="name"
             type="text"
+            aria-label="Nome do local"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="Ex.: Praça do bairro, pista do parque"
+            placeholder="Ex.: Praça da Assembleia"
             maxLength={80}
           />
         </section>
 
-        <section>
-          <h2>1. Onde fica</h2>
+        <section className="card">
+          <Step n={2} title="Onde fica" />
           <label htmlFor="address" className="label">
-            Endereço
+            Endereço <span className="req">obrigatório</span>
           </label>
           <div className="field-row">
             <input
@@ -195,23 +204,23 @@ export default function AddPlace({ onClose, onCreated, toast }: Props) {
               {searching ? 'Buscando…' : 'Ver no mapa'}
             </button>
           </div>
-          <button type="button" className="btn btn-line" onClick={useMyLocation} disabled={locating}>
+          <button type="button" className="btn btn-soft" onClick={useMyLocation} disabled={locating}>
             <Icon name="target" size={18} />
             {locating ? 'Localizando…' : 'Estou no local: usar meu GPS'}
           </button>
-          <p className="small muted">
-            Confira no mapa se o marcador está no lugar certo. Se precisar, arraste o mapa para ajustar.
-          </p>
           <div className="mini-map-wrap">
             <div ref={mapEl} className="mini-map" />
             <div className="crosshair">
-              <Logo size={38} />
+              <Pin size={36} />
             </div>
           </div>
+          <p className="small muted">
+            Confira se o marcador está no lugar certo. Se precisar, arraste o mapa para ajustar.
+          </p>
         </section>
 
-        <section>
-          <h2>2. Fotos</h2>
+        <section className="card">
+          <Step n={3} title="Fotos" hint="Opcional, mas ajuda muito quem vai ao local pela primeira vez." />
           <div className="photo-grid">
             {photos.map((src, i) => (
               <div key={i} className="thumb">
@@ -237,9 +246,8 @@ export default function AddPlace({ onClose, onCreated, toast }: Props) {
           {photoInputs.inputs}
         </section>
 
-
-        <section>
-          <h2>3. Tipo de local</h2>
+        <section className="card">
+          <Step n={4} title="Tipo de local" />
           <div className="grid-2">
             {PLACE_TYPES.map((t) => (
               <label key={t.key} className="option">
@@ -250,8 +258,8 @@ export default function AddPlace({ onClose, onCreated, toast }: Props) {
           </div>
         </section>
 
-        <section>
-          <h2>4. O que tem lá</h2>
+        <section className="card">
+          <Step n={5} title="O que tem lá" hint="Marque tudo o que existe no local." />
           <div className="grid-2">
             {[...EQUIPMENT, ...CONDITIONS].map((f) => (
               <label key={f.key} className="option">
@@ -261,7 +269,7 @@ export default function AddPlace({ onClose, onCreated, toast }: Props) {
             ))}
           </div>
           <label htmlFor="notes" className="label">
-            Observações (opcional)
+            Observações <span className="req">opcional</span>
           </label>
           <textarea
             id="notes"
@@ -272,7 +280,8 @@ export default function AddPlace({ onClose, onCreated, toast }: Props) {
             maxLength={500}
           />
         </section>
-
+      </div>
+      <div className="submit-bar">
         <button className="btn btn-primary big" disabled={saving}>
           {saving ? 'Publicando…' : 'Publicar local'}
         </button>

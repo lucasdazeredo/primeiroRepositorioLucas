@@ -11,7 +11,8 @@ Este repositório contém o protótipo funcional do app, um web app instalável 
 - Página do local: fotos, equipamentos, botão "Como chegar", confirmação de que o local ainda existe e relatos de mudanças ou problemas.
 - Lista de locais, ordenada por distância quando a localização está ativa.
 - Novidades: locais novos, confirmações e relatos.
-- Importação das academias ao ar livre já cadastradas no OpenStreetMap para a área visível do mapa.
+- Importação das academias ao ar livre já cadastradas no OpenStreetMap para a área visível do mapa. Cada local importado recebe o nome da praça ou do parque onde fica; quando não há praça nem parque identificável, o nome é o tipo do local seguido da rua.
+- Vista da rua nos locais importados que ainda não têm foto, pelas fotos abertas do Mapillary, sempre com crédito e com a marca "Vista da rua".
 
 ## Limitação importante do protótipo
 
@@ -34,10 +35,15 @@ A câmera e o GPS do celular só funcionam em endereço `https` (ou em `localhos
 
 O site é publicado como um Worker do Cloudflare com arquivos estáticos, conectado a este repositório. Configuração do projeto no painel: comando de build `npm run build` e comando de deploy `npx wrangler deploy`. O arquivo `wrangler.toml` aponta para a pasta `dist/`.
 
+### Vista da rua (Mapillary)
+
+Para ligar a vista da rua, crie uma conta gratuita em mapillary.com, registre um aplicativo em mapillary.com/dashboard/developers e copie o "Client Token". No painel do Cloudflare, nas variáveis de build do projeto, crie `VITE_MAPILLARY_TOKEN` com esse valor e publique de novo. Sem a variável, o app funciona igual e só não busca a vista da rua. Para testar no computador, coloque a mesma variável em um arquivo `.env.local` (que não vai para o repositório).
+
 ## Estrutura
 
 - `src/App.tsx`: telas de mapa, lista e novidades, e a navegação.
 - `src/components/`: mapa, filtros, página do local e formulário de cadastro.
 - `src/store.ts`: armazenamento dos locais.
 - `src/osm.ts`: importação do OpenStreetMap.
+- `src/streetView.ts`: vista da rua dos locais importados (Mapillary).
 - `src/types.ts`: tipos de local, equipamentos e condições.

@@ -70,6 +70,7 @@ export async function geocode(address: string, near: LatLng): Promise<LatLng | n
 
 export interface PlaceInfo {
   address: string | null
+  street: string | null
   city: string | null
   neighborhood: string | null
   state: string | null
@@ -90,8 +91,9 @@ export async function reverseGeocode(p: LatLng): Promise<PlaceInfo> {
   const city = a.city ?? a.town ?? a.village ?? a.municipality ?? null
   const iso = a['ISO3166-2-lvl4']
   const state = iso?.startsWith('BR-') ? iso.slice(3) : (a.state ?? null)
-  const street = [a.road ?? a.pedestrian ?? a.footway, a.house_number].filter(Boolean).join(', ')
+  const road = a.road ?? a.pedestrian ?? a.footway ?? null
+  const street = [road, a.house_number].filter(Boolean).join(', ')
   const neighborhood = a.suburb ?? a.neighbourhood ?? a.quarter ?? a.city_district ?? null
   const address = [street, neighborhood, city].filter(Boolean).join(', ') || null
-  return { address, city, neighborhood, state }
+  return { address, street: road, city, neighborhood, state }
 }

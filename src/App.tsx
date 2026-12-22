@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import AddPlace from './components/AddPlace'
 import Filters from './components/Filters'
-import { Icon, Logo } from './components/Icons'
+import { Icon, Logo, type IconName } from './components/Icons'
 import MapView, { type MapHandle } from './components/MapView'
 import PlaceCard from './components/PlaceCard'
 import PlacePage from './components/PlacePage'
-import { distanceKm, locate, timeAgo, type LatLng } from './geo'
-import { fetchOsmPlaces } from './osm'
+import { directionsUrl, distanceKm, locate, timeAgo, type LatLng } from './geo'
+import { fetchOsmPlaces, fixOsmNames } from './osm'
 import { addPlaces, backfillCities, useLoaded, usePlaces } from './store'
+import { fillStreetPhotos, refreshStreetPhoto } from './streetView'
 import { cityLabel, neighborhoodLabel, type Feature, type Place } from './types'
 
 type Route =
@@ -52,6 +53,12 @@ export default function App() {
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
+
+  const routePlaceName = route.name === 'place' ? places.find((p) => p.id === route.id)?.name : undefined
+  useEffect(() => {
+    const section = { map: '', list: 'Locais', feed: 'Novidades', new: 'Adicionar local', place: routePlaceName ?? '' }[route.name]
+    document.title = section ? `${section} · Onde Tem Barra` : 'Onde Tem Barra: o mapa de quem treina na rua'
+  }, [route.name, routePlaceName])
 
   const toast = useCallback((msg: string) => {
     setToastMsg(msg)
@@ -137,7 +144,7 @@ export default function App() {
       const fresh = found.filter((p) => !known.has(p.osmId))
       if (fresh.length) {
         await addPlaces(fresh)
-        backfillCities()
+        fixOsmNames().then(backfillCities).then(fillStreetPhotos)
       }
       toast(
         fresh.length
@@ -180,12 +187,16 @@ export default function App() {
           <PlacePage place={place} userPos={userPos} onBack={() => history.length > 1 ? history.back() : go('/')} toast={toast} />
         ) : (
           <div className="page">
-            <div className="page-body">
-              <h1>{loaded ? 'Local não encontrado' : 'Carregando…'}</h1>
+            <div className="empty">
+              <Logo size={40} color="#0b7a48" />
+              <h2>{loaded ? 'Local não encontrado' : 'Carregando…'}</h2>
               {loaded && (
-                <a className="btn btn-dark self-start" href="#/">
-                  Voltar ao mapa
-                </a>
+                <>
+                  <p className="muted">Ele pode ter sido excluído ou o endereço está incorreto.</p>
+                  <a className="btn btn-dark" href="#/">
+                    Voltar ao mapa
+                  </a>
+                </>
               )}
             </div>
           </div>
@@ -220,10 +231,14 @@ export default function App() {
             <Filters active={filters} onChange={setFilters} />
           </div>
 
-          <div className={`fabs${selected ? ' fabs-up' : ''}`}>
-            <button className="fab fab-light" aria-label="Importar locais do OpenStreetMap nesta área" onClick={importOsm} disabled={importing}>
-              <Icon name="download" />
+          {!selected && places.length > 0 && (
+            <button className="map-pill" onClick={importOsm} disabled={importing}>
+              <Icon name="search" size={16} />
+              {importing ? 'Buscando…' : 'Buscar locais nesta área'}
             </button>
+          )}
+
+          <div className="fabs">
             <button className="fab fab-light" aria-label="Ir para minha localização" onClick={findMe}>
               <Icon name="target" />
             </button>
@@ -234,10 +249,18 @@ export default function App() {
 
           {selected ? (
             <div className="sheet">
+              <button className="sheet-close" aria-label="Fechar" onClick={() => setSelectedId(null)}>
+                <Icon name="close" size={18} />
+              </button>
               <PlaceCard place={selected} userPos={userPos} />
-              <a className="btn btn-dark" href={`#/local/${selected.id}`}>
-                Ver local
-              </a>
+              <div className="sheet-actions">
+                <a className="btn btn-line" href={directionsUrl(selected)} target="_blank" rel="noreferrer">
+                  <Icon name="route" size={18} /> Como chegar
+                </a>
+                <a className="btn btn-dark" href={`#/local/${selected.id}`}>
+                  Ver local
+                </a>
+              </div>
             </div>
           ) : (
             loaded &&
@@ -245,16 +268,16 @@ export default function App() {
               <div className="sheet">
                 <h2>O mapa ainda está vazio</h2>
                 <p className="text">
-                  Adicione o lugar onde você treina ou busque as academias ao ar livre já cadastradas
-                  no OpenStreetMap para esta área.
+                  Adicione o lugar onde você treina ou busque os locais já cadastrados no OpenStreetMap
+                  para esta área.
                 </p>
-                <div className="row-8">
-                  <a className="btn btn-primary grow" href="#/novo">
+                <div className="sheet-actions">
+                  <button className="btn btn-line" onClick={importOsm} disabled={importing}>
+                    {importing ? 'Buscando…' : 'Buscar nesta área'}
+                  </button>
+                  <a className="btn btn-primary" href="#/novo">
                     Adicionar local
                   </a>
-                  <button className="btn btn-line grow" onClick={importOsm} disabled={importing}>
-                    {importing ? 'Buscando…' : 'Buscar no OpenStreetMap'}
-                  </button>
                 </div>
               </div>
             )
@@ -363,15 +386,21 @@ function ListPage({
         <header className="stack-8">
           <h1>Locais</h1>
           <p className="muted">
-            {userPos ? 'Por cidade, do mais perto para o mais longe' : 'Por cidade e bairro, em ordem alfabética. Use sua localização no mapa para ordenar por distância.'}
+            {userPos
+              ? 'Por cidade, do mais perto para o mais longe.'
+              : 'Por cidade e bairro. Ative sua localização no mapa para ver os mais próximos primeiro.'}
           </p>
         </header>
         {areaFilter}
         <Filters active={filters} onChange={setFilters} />
         {sorted.length === 0 ? (
-          <p className="text">
-            {total === 0 ? 'Nenhum local cadastrado ainda.' : 'Nenhum local com todos os filtros escolhidos.'}
-          </p>
+          <div className="empty">
+            <Logo size={40} color="#0b7a48" />
+            <h2>{total === 0 ? 'Nenhum local cadastrado ainda' : 'Nenhum local com esses filtros'}</h2>
+            <p className="muted">
+              {total === 0 ? 'Adicione o lugar onde você treina e ajude quem está começando.' : 'Tire algum filtro ou escolha outra cidade.'}
+            </p>
+          </div>
         ) : (
           groups.map(([cityName, items]) => (
             <section key={cityName}>
@@ -382,7 +411,21 @@ function ListPage({
                 {items.map((p) => (
                   <li key={p.id}>
                     <a href={`#/local/${p.id}`} className="place-item">
-                      {p.photos[0] && <img src={p.photos[0]} alt="" />}
+                      {p.photos[0] ? (
+                        <img src={p.photos[0]} alt="" />
+                      ) : p.streetPhoto ? (
+                        <img
+                          src={p.streetPhoto.thumb}
+                          alt=""
+                          title="Vista da rua (Mapillary)"
+                          loading="lazy"
+                          onError={() => refreshStreetPhoto(p.id)}
+                        />
+                      ) : (
+                        <span className="thumb-empty">
+                          <Logo size={24} color="#0b7a48" />
+                        </span>
+                      )}
                       <div className="grow">
                         <PlaceCard place={p} userPos={userPos} />
                       </div>
@@ -393,8 +436,8 @@ function ListPage({
             </section>
           ))
         )}
-        <a className="btn btn-primary" href="#/novo">
-          Adicionar local
+        <a className="btn btn-primary big" href="#/novo">
+          <Icon name="plus" size={18} /> Adicionar local
         </a>
       </div>
     </main>
@@ -403,12 +446,12 @@ function ListPage({
 
 function FeedPage({ places }: { places: Place[] }) {
   const events = useMemo(() => {
-    const out: { key: string; at: number; place: Place; text: string }[] = []
+    const out: { key: string; at: number; place: Place; text: string; icon: IconName; tone: string }[] = []
     for (const p of places) {
-      if (p.source === 'user') out.push({ key: p.id + 'c', at: p.createdAt, place: p, text: 'Novo local adicionado' })
+      if (p.source === 'user') out.push({ key: p.id + 'c', at: p.createdAt, place: p, text: 'Novo local adicionado', icon: 'plus', tone: 'new' })
       if (p.confirmedAt && p.confirmedAt !== p.createdAt)
-        out.push({ key: p.id + 'k', at: p.confirmedAt, place: p, text: 'Confirmado que ainda existe' })
-      for (const r of p.reports) out.push({ key: r.id, at: r.createdAt, place: p, text: `Relato: ${r.text}` })
+        out.push({ key: p.id + 'k', at: p.confirmedAt, place: p, text: 'Confirmaram que ainda existe', icon: 'check', tone: 'ok' })
+      for (const r of p.reports) out.push({ key: r.id, at: r.createdAt, place: p, text: `Relato: ${r.text}`, icon: 'alert', tone: 'report' })
     }
     return out.sort((a, b) => b.at - a.at).slice(0, 50)
   }, [places])
@@ -420,15 +463,24 @@ function FeedPage({ places }: { places: Place[] }) {
           <p className="muted">Locais novos, confirmações e relatos</p>
         </header>
         {events.length === 0 ? (
-          <p className="text">Ainda não há novidades. Elas aparecem quando alguém adiciona, confirma ou relata algo sobre um local.</p>
+          <div className="empty">
+            <Logo size={40} color="#0b7a48" />
+            <h2>Ainda não há novidades</h2>
+            <p className="muted">Elas aparecem quando alguém adiciona, confirma ou relata algo sobre um local.</p>
+          </div>
         ) : (
-          <ul className="reports">
+          <ul className="feed">
             {events.map((e) => (
               <li key={e.key}>
                 <a href={`#/local/${e.place.id}`} className="feed-item">
-                  <b>{e.place.name}</b>
-                  <span className="text">{e.text}</span>
-                  <span className="small muted">{timeAgo(e.at)}</span>
+                  <span className={`feed-icon feed-${e.tone}`}>
+                    <Icon name={e.icon} size={18} />
+                  </span>
+                  <span className="grow">
+                    <b>{e.place.name}</b>
+                    <span className="text">{e.text}</span>
+                  </span>
+                  <span className="small muted nowrap">{timeAgo(e.at)}</span>
                 </a>
               </li>
             ))}
