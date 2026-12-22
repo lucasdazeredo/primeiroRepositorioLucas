@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react'
 import { DEFAULT_CENTER, DEFAULT_ZOOM, type LatLng } from '../geo'
 import type { Bounds } from '../osm'
 import type { Place } from '../types'
-import { pinSvg } from './Icons'
+import { PIN_COLORS, pinSvg } from './Icons'
 
 export interface MapHandle {
   flyTo(p: LatLng, zoom?: number): void
@@ -82,11 +82,12 @@ export default function MapView({ places, selectedId, userPos, onSelect, handle 
     layer.clearLayers()
     for (const p of places) {
       const on = p.id === selectedId
-      const w = on ? 46 : 32
-      const h = Math.round(w * 1.1875)
+      const pending = p.source === 'osm' && !p.confirmedAt
+      const w = on ? 44 : 30
+      const h = Math.round(w * 1.25)
       const icon = L.divIcon({
-        className: `otb-pin${on ? ' otb-pin-on' : ''}${p.source === 'osm' && !p.confirmedAt ? ' otb-pin-osm' : ''}`,
-        html: pinSvg('#0F3D2E'),
+        className: `otb-pin${on ? ' otb-pin-on' : ''}`,
+        html: pinSvg(...PIN_COLORS[on ? 'selected' : pending ? 'unconfirmed' : 'normal']),
         iconSize: [w, h],
         iconAnchor: [w / 2, h],
       })

@@ -2,10 +2,10 @@ import { useState } from 'react'
 import { directionsUrl, distanceKm, formatDistance, timeAgo, type LatLng } from '../geo'
 import { compressPhoto } from '../photo'
 import { newId, removePlace, updatePlace } from '../store'
-import { CONDITIONS, EQUIPMENT, cityLabel, typeLabel, type Place } from '../types'
-import { Icon } from './Icons'
+import { CONDITIONS, EQUIPMENT, typeLabel, type Place } from '../types'
+import { Icon, Logo } from './Icons'
 import { usePhotoInputs } from './PhotoInputs'
-import { statusText } from './PlaceCard'
+import { Status, whereText } from './PlaceCard'
 
 interface Props {
   place: Place
@@ -60,9 +60,11 @@ export default function PlacePage({ place, userPos, onBack, toast }: Props) {
     }
   }
 
+  const where = whereText(place)
+
   return (
     <div className="page">
-      <div className="gallery-wrap">
+      <div className={`gallery-wrap${place.photos.length ? '' : ' gallery-wrap-empty'}`}>
         {place.photos.length > 0 ? (
           <div className="gallery">
             {place.photos.map((src, i) => (
@@ -71,7 +73,8 @@ export default function PlacePage({ place, userPos, onBack, toast }: Props) {
           </div>
         ) : (
           <div className="gallery-empty">
-            <p>Ainda sem fotos</p>
+            <Logo size={40} color="#0b7a48" />
+            <p>Este local ainda não tem fotos</p>
           </div>
         )}
         <button className="round-btn back" aria-label="Voltar" onClick={onBack}>
@@ -84,42 +87,56 @@ export default function PlacePage({ place, userPos, onBack, toast }: Props) {
         <header className="stack-8">
           <span className="badge">{typeLabel(place.type)}</span>
           <h1>{place.name}</h1>
-          {place.address && <p className="text">{place.address}</p>}
-          {place.city && (
-            <p className="text">
-              {place.neighborhood && <>{place.neighborhood}, </>}
-              {cityLabel(place)}
+          {(place.address || where) && (
+            <p className="place-where">
+              <Icon name="pin" size={18} />
+              <span>
+                {place.address && <span className="text">{place.address}</span>}
+                {where && <span className="muted">{where}</span>}
+              </span>
             </p>
           )}
-          <p className="muted">
-            {userPos && <>a {formatDistance(distanceKm(userPos, place))} de você · </>}
-            <span className={place.confirmedAt ? 'ok' : ''}>{statusText(place)}</span>
-            {place.confirmations > 1 && <> · {place.confirmations} confirmações</>}
+          <p className="status-row">
+            <Status place={place} />
+            {place.confirmations > 1 && <span className="muted">{place.confirmations} confirmações</span>}
+            {userPos && <span className="muted">a {formatDistance(distanceKm(userPos, place))} de você</span>}
           </p>
         </header>
 
-        <div className="row-8">
-          <a className="btn btn-dark grow" href={directionsUrl(place)} target="_blank" rel="noreferrer">
-            Como chegar
+        <div className="stack-8">
+          <a className="btn btn-dark big" href={directionsUrl(place)} target="_blank" rel="noreferrer">
+            <Icon name="route" size={18} /> Como chegar
           </a>
-          <button className="btn btn-line grow" onClick={confirm}>
-            <Icon name="check" size={18} /> Ainda existe
+          <button className="btn btn-line" onClick={confirm}>
+            <Icon name="check" size={18} /> Confirmar que ainda existe
           </button>
-          <button className="btn btn-line icon-only" aria-label="Tirar foto" onClick={photoInputs.openCamera}>
-            <Icon name="camera" size={20} />
-          </button>
-          <button className="btn btn-line icon-only" aria-label="Escolher foto da galeria" onClick={photoInputs.openGallery}>
-            <Icon name="image" size={20} />
-          </button>
-          {photoInputs.inputs}
         </div>
 
-        <section>
+        <section className="card">
+          <h2>Fotos</h2>
+          <p className="small muted">
+            {place.photos.length ? 'Tem uma foto mais recente? Adicione aqui.' : 'Seja a primeira pessoa a mostrar como é o local.'}
+          </p>
+          <div className="grid-2">
+            <button className="btn btn-soft" onClick={photoInputs.openCamera}>
+              <Icon name="camera" size={18} /> Tirar foto
+            </button>
+            <button className="btn btn-soft" onClick={photoInputs.openGallery}>
+              <Icon name="image" size={18} /> Galeria
+            </button>
+          </div>
+          {photoInputs.inputs}
+        </section>
+
+        <section className="card">
           <h2>Equipamentos</h2>
           {equipment.length ? (
-            <ul className="rows">
+            <ul className="checks">
               {equipment.map((e) => (
-                <li key={e.key}>{e.label}</li>
+                <li key={e.key}>
+                  <Icon name="check" size={16} />
+                  {e.label}
+                </li>
               ))}
             </ul>
           ) : (
@@ -127,29 +144,30 @@ export default function PlacePage({ place, userPos, onBack, toast }: Props) {
           )}
         </section>
 
-        <section>
+        <section className="card">
           <h2>Condições</h2>
           {conditions.length ? (
-            <div className="tags">
+            <ul className="checks">
               {conditions.map((c) => (
-                <span key={c.key} className="tag">
+                <li key={c.key}>
+                  <Icon name="check" size={16} />
                   {c.label}
-                </span>
+                </li>
               ))}
-            </div>
+            </ul>
           ) : (
             <p className="muted">Nada informado sobre iluminação, água ou cobertura.</p>
           )}
         </section>
 
         {place.notes && (
-          <section>
+          <section className="card">
             <h2>Observações</h2>
             <p className="text">{place.notes}</p>
           </section>
         )}
 
-        <section>
+        <section className="card">
           <h2>Relatos</h2>
           <form className="stack-8" onSubmit={sendReport}>
             <label htmlFor="report" className="label">
