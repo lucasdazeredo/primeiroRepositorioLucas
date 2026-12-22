@@ -87,7 +87,12 @@ export async function reverseGeocode(p: LatLng): Promise<PlaceInfo> {
   })
   const res = await fetch(`https://nominatim.openstreetmap.org/reverse?${params}`)
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
-  const a = ((await res.json()) as { address?: Record<string, string> }).address ?? {}
+  return parseAddress(((await res.json()) as { address?: Record<string, string> }).address ?? {})
+}
+
+// Lê o endereço devolvido pelo Nominatim. Separado da consulta para que a lista de locais
+// que vem com o app (scripts/atualizar-locais.mjs) use exatamente a mesma regra.
+export function parseAddress(a: Record<string, string>): PlaceInfo {
   const city = a.city ?? a.town ?? a.village ?? a.municipality ?? null
   const iso = a['ISO3166-2-lvl4']
   const state = iso?.startsWith('BR-') ? iso.slice(3) : (a.state ?? null)

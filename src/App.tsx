@@ -7,7 +7,7 @@ import PlaceCard from './components/PlaceCard'
 import PlacePage from './components/PlacePage'
 import { directionsUrl, distanceKm, locate, timeAgo, type LatLng } from './geo'
 import { fetchOsmPlaces, fixOsmNames } from './osm'
-import { addPlaces, backfillCities, useLoaded, usePlaces } from './store'
+import { addPlaces, backfillCities, hasOsmId, useLoaded, usePlaces } from './store'
 import { fillStreetPhotos, refreshStreetPhoto } from './streetView'
 import { cityLabel, neighborhoodLabel, type Feature, type Place } from './types'
 
@@ -140,8 +140,7 @@ export default function App() {
     setImporting(true)
     try {
       const found = await fetchOsmPlaces(map.bounds())
-      const known = new Set(places.map((p) => p.osmId).filter(Boolean))
-      const fresh = found.filter((p) => !known.has(p.osmId))
+      const fresh = found.filter((p) => !hasOsmId(p.osmId!))
       if (fresh.length) {
         await addPlaces(fresh)
         fixOsmNames().then(backfillCities).then(fillStreetPhotos)
@@ -316,6 +315,9 @@ export default function App() {
   )
 }
 
+const PAGE = 60 // quantos locais a lista mostra por vez
+const collator = new Intl.Collator('pt-BR')
+
 function Toast({ msg }: { msg: string }) {
   return (
     <div className="toast-wrap" role="status" aria-live="polite">
@@ -364,22 +366,41 @@ function ListPage({
   setFilters(f: Feature[]): void
   areaFilter: React.ReactNode
 }) {
+  // Com a localização: do mais perto para o mais longe. Sem ela: por cidade, bairro e nome.
   const sorted = useMemo(() => {
     const copy = [...places]
-    if (userPos) copy.sort((a, b) => distanceKm(userPos, a) - distanceKm(userPos, b))
-    else
-      copy.sort(
-        (a, b) =>
-          neighborhoodLabel(a).localeCompare(neighborhoodLabel(b), 'pt-BR') || a.name.localeCompare(b.name, 'pt-BR'),
-      )
+    if (userPos) {
+      const dist = new Map(copy.map((p) => [p.id, distanceKm(userPos, p)]))
+      copy.sort((a, b) => dist.get(a.id)! - dist.get(b.id)!)
+    } else {
+      const key = new Map(copy.map((p) => [p.id, [cityLabel(p), neighborhoodLabel(p), p.name]]))
+      copy.sort((a, b) => {
+        const ka = key.get(a.id)!
+        const kb = key.get(b.id)!
+        return collator.compare(ka[0], kb[0]) || collator.compare(ka[1], kb[1]) || collator.compare(ka[2], kb[2])
+      })
+    }
     return copy
   }, [places, userPos])
+  // A lista mostra um trecho por vez, para não pesar no celular; volta ao começo quando
+  // os filtros mudam.
+  const [limit, setLimit] = useState(PAGE)
+  useEffect(() => setLimit(PAGE), [places.length, userPos])
   // Agrupa por cidade, mantendo a ordem (distância ou alfabética) dentro de cada grupo.
   const groups = useMemo(() => {
     const by = new Map<string, Place[]>()
-    for (const p of sorted) by.set(cityLabel(p), [...(by.get(cityLabel(p)) ?? []), p])
-    return userPos ? [...by] : [...by].sort((a, b) => a[0].localeCompare(b[0], 'pt-BR'))
-  }, [sorted, userPos])
+    for (const p of sorted.slice(0, limit)) {
+      const group = by.get(cityLabel(p))
+      if (group) group.push(p)
+      else by.set(cityLabel(p), [p])
+    }
+    return [...by]
+  }, [sorted, limit])
+  const cityTotals = useMemo(() => {
+    const count = new Map<string, number>()
+    for (const p of sorted) count.set(cityLabel(p), (count.get(cityLabel(p)) ?? 0) + 1)
+    return count
+  }, [sorted])
   return (
     <main className="page with-tabs">
       <div className="page-body">
@@ -405,7 +426,7 @@ function ListPage({
           groups.map(([cityName, items]) => (
             <section key={cityName}>
               <h2>
-                {cityName} <span className="group-count">{items.length}</span>
+                {cityName} <span className="group-count">{cityTotals.get(cityName)}</span>
               </h2>
               <ul className="place-list">
                 {items.map((p) => (
@@ -435,6 +456,11 @@ function ListPage({
               </ul>
             </section>
           ))
+        )}
+        {sorted.length > limit && (
+          <button className="btn btn-line big" onClick={() => setLimit(limit + PAGE)}>
+            Mostrar mais locais ({sorted.length - limit} restantes)
+          </button>
         )}
         <a className="btn btn-primary big" href="#/novo">
           <Icon name="plus" size={18} /> Adicionar local

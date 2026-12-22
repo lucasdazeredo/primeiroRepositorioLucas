@@ -1,5 +1,5 @@
 import L from 'leaflet'
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { DEFAULT_CENTER, DEFAULT_ZOOM, type LatLng } from '../geo'
 import type { Bounds } from '../osm'
 import type { Place } from '../types'
@@ -27,6 +27,10 @@ export function createBaseMap(el: HTMLElement, center: LatLng, zoom: number) {
   L.tileLayer(TILES, { maxZoom: 19, attribution: ATTRIBUTION }).addTo(map)
   return map
 }
+
+// Acima desta quantidade de locais à vista, os vizinhos são agrupados.
+const MAX_PINS = 60
+const CELL = 72 // lado, em pixels da tela, do quadrado que forma um grupo
 
 interface Props {
   places: Place[]
@@ -76,11 +80,17 @@ export default function MapView({ places, selectedId, userPos, onSelect, handle 
     }
   }, [handle])
 
-  useEffect(() => {
+  // Desenha só o que cabe na tela. Com muitos locais à vista, os que ficam juntos viram
+  // um círculo com a contagem; tocar nele aproxima o mapa. Assim o mapa continua leve no
+  // celular mesmo com milhares de locais.
+  const draw = useCallback(() => {
+    const m = map.current
     const layer = markers.current
-    if (!layer) return
+    if (!m || !layer) return
     layer.clearLayers()
-    for (const p of places) {
+    const box = m.getBounds().pad(0.15)
+    const inView = places.filter((p) => box.contains([p.lat, p.lng]))
+    const pin = (p: Place) => {
       const on = p.id === selectedId
       const pending = p.source === 'osm' && !p.confirmedAt
       const w = on ? 44 : 30
@@ -98,7 +108,55 @@ export default function MapView({ places, selectedId, userPos, onSelect, handle 
         })
         .addTo(layer)
     }
+    if (inView.length <= MAX_PINS || m.getZoom() >= m.getMaxZoom()) {
+      inView.forEach(pin)
+      return
+    }
+    const zoom = m.getZoom()
+    const cells = new Map<string, Place[]>()
+    for (const p of inView) {
+      if (p.id === selectedId) {
+        pin(p)
+        continue
+      }
+      const pt = m.project([p.lat, p.lng], zoom)
+      const key = `${Math.floor(pt.x / CELL)}:${Math.floor(pt.y / CELL)}`
+      const cell = cells.get(key)
+      if (cell) cell.push(p)
+      else cells.set(key, [p])
+    }
+    for (const group of cells.values()) {
+      if (group.length === 1) {
+        pin(group[0])
+        continue
+      }
+      const bounds = L.latLngBounds(group.map((p) => [p.lat, p.lng]))
+      const size = group.length < 10 ? 34 : group.length < 100 ? 40 : 48
+      const label = `${group.length} locais nesta região`
+      const icon = L.divIcon({
+        className: 'otb-cluster',
+        html: `<span>${group.length}</span>`,
+        iconSize: [size, size],
+        iconAnchor: [size / 2, size / 2],
+      })
+      L.marker(bounds.getCenter(), { icon, title: label, alt: label })
+        .on('click', (e) => {
+          L.DomEvent.stopPropagation(e)
+          m.fitBounds(bounds, { padding: [60, 60], maxZoom: Math.max(zoom + 2, 15) })
+        })
+        .addTo(layer)
+    }
   }, [places, selectedId])
+
+  useEffect(() => {
+    const m = map.current
+    if (!m) return
+    draw()
+    m.on('moveend', draw)
+    return () => {
+      m.off('moveend', draw)
+    }
+  }, [draw])
 
   useEffect(() => {
     const m = map.current

@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { directionsUrl, distanceKm, formatDistance, timeAgo, type LatLng } from '../geo'
 import { compressPhoto } from '../photo'
 import { newId, removePlace, updatePlace } from '../store'
-import { refreshStreetPhoto, streetPhotoLink, streetPhotoYear } from '../streetView'
+import { ensureStreetPhoto, refreshStreetPhoto, streetPhotoLink, streetPhotoYear } from '../streetView'
 import { CONDITIONS, EQUIPMENT, typeLabel, type Place } from '../types'
 import { Icon, Logo } from './Icons'
 import { usePhotoInputs } from './PhotoInputs'
@@ -17,6 +17,7 @@ interface Props {
 
 export default function PlacePage({ place, userPos, onBack, toast }: Props) {
   const [report, setReport] = useState('')
+  useEffect(() => ensureStreetPhoto(place.id), [place.id])
   const equipment = EQUIPMENT.filter((e) => place.features.includes(e.key))
   const conditions = CONDITIONS.filter((c) => place.features.includes(c.key))
 

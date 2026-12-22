@@ -1,6 +1,7 @@
 import { areaNameFor, isGenericName, toNamedArea, type NamedArea, type OsmElement } from './placeName'
-import { getPlaces, newId, updatePlaces } from './store'
-import { typeLabel, type Feature, type Place, type PlaceType } from './types'
+import { getStoredPlaces, newId, updatePlaces } from './store'
+import { describeOsm } from './osmTags'
+import { typeLabel, type Place } from './types'
 
 const SERVERS = [
   'https://overpass-api.de/api/interpreter',
@@ -14,17 +15,6 @@ export interface Bounds {
   east: number
 }
 
-const STATION_FEATURES: Record<string, Feature> = {
-  horizontal_bar: 'barra_fixa',
-  'horizontal_bar;parallel_bars': 'barra_fixa',
-  parallel_bars: 'paralelas',
-  rings: 'argolas',
-  wall_bars: 'espaldar',
-  'sit-up': 'banco_abdominal',
-  push_up: 'barras_baixas',
-  'push-up': 'barras_baixas',
-}
-
 // Nome do local: o que o item tem no OpenStreetMap, se disser onde fica; senão, o da
 // praça ou parque onde ele está; senão, só o tipo (a rua entra depois, em store.ts).
 export function osmToPlace(el: OsmElement, areas: NamedArea[] = [], now = Date.now()): Place | null {
@@ -32,15 +22,7 @@ export function osmToPlace(el: OsmElement, areas: NamedArea[] = [], now = Date.n
   const lng = el.lon ?? el.center?.lon
   if (lat == null || lng == null) return null
   const tags = el.tags ?? {}
-  const features = new Set<Feature>()
-  for (const part of (tags.fitness_station ?? '').split(';')) {
-    const f = STATION_FEATURES[part.trim()]
-    if (f) features.add(f)
-  }
-  if (tags.lit === 'yes') features.add('iluminado')
-  if (tags.covered === 'yes') features.add('coberto')
-  const type: PlaceType = tags.sport?.includes('calisthenics') ? 'calistenia' : 'academia_ar_livre'
-  if (features.size === 0 && type === 'academia_ar_livre') features.add('aparelhos')
+  const { type, features } = describeOsm(tags)
   const own = isGenericName(tags.name) ? null : tags.name!.trim()
   const area = own ? null : areaNameFor({ lat, lon: lng }, areas)
   return {
@@ -50,7 +32,7 @@ export function osmToPlace(el: OsmElement, areas: NamedArea[] = [], now = Date.n
     type,
     lat,
     lng,
-    features: [...features],
+    features,
     notes: '',
     photos: [],
     createdAt: now,
@@ -142,7 +124,7 @@ export async function fixOsmNames() {
   if (fixing) return
   fixing = true
   try {
-    const pending = getPlaces().filter(needsName)
+    const pending = getStoredPlaces().filter(needsName)
     for (let i = 0; i < pending.length; i += 200) {
       const chunk = pending.slice(i, i + 200)
       const ids = (kind: string) =>
