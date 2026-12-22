@@ -8,6 +8,7 @@ import PlacePage from './components/PlacePage'
 import { directionsUrl, distanceKm, locate, timeAgo, type LatLng } from './geo'
 import { fetchOsmPlaces, fixOsmNames } from './osm'
 import { addPlaces, backfillCities, useLoaded, usePlaces } from './store'
+import { fillStreetPhotos, refreshStreetPhoto } from './streetView'
 import { cityLabel, neighborhoodLabel, type Feature, type Place } from './types'
 
 type Route =
@@ -143,7 +144,7 @@ export default function App() {
       const fresh = found.filter((p) => !known.has(p.osmId))
       if (fresh.length) {
         await addPlaces(fresh)
-        fixOsmNames().then(backfillCities)
+        fixOsmNames().then(backfillCities).then(fillStreetPhotos)
       }
       toast(
         fresh.length
@@ -412,6 +413,14 @@ function ListPage({
                     <a href={`#/local/${p.id}`} className="place-item">
                       {p.photos[0] ? (
                         <img src={p.photos[0]} alt="" />
+                      ) : p.streetPhoto ? (
+                        <img
+                          src={p.streetPhoto.thumb}
+                          alt=""
+                          title="Vista da rua (Mapillary)"
+                          loading="lazy"
+                          onError={() => refreshStreetPhoto(p.id)}
+                        />
                       ) : (
                         <span className="thumb-empty">
                           <Logo size={24} color="#0b7a48" />

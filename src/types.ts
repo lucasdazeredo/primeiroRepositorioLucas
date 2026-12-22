@@ -54,6 +54,18 @@ export interface Report {
   createdAt: number
 }
 
+// Foto tirada da rua, perto do local (Mapillary, licença CC BY-SA). Não é foto enviada
+// por quem usa o app e pode não mostrar os aparelhos.
+export interface StreetPhoto {
+  id: string
+  url: string
+  thumb: string
+  author: string
+  capturedAt: number | null
+  distance: number // metros entre a câmera e o local
+  fetchedAt: number
+}
+
 export interface Place {
   id: string
   name: string
@@ -77,6 +89,9 @@ export interface Place {
   // da praça ou parque onde ele fica ('area'), da rua ou bairro ('street'), ou ainda
   // sem nada além do tipo ('generic'). Sem valor: ainda não foi verificado.
   nameFrom?: 'osm' | 'area' | 'street' | 'generic'
+  // Vista da rua de um local importado e a data da última busca por ela.
+  streetPhoto?: StreetPhoto
+  streetCheckedAt?: number
 }
 
 export const NO_CITY = 'Cidade não identificada'
