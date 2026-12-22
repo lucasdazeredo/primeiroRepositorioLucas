@@ -36,6 +36,8 @@ A câmera e o GPS do celular só funcionam em endereço `https` (ou em `localhos
 
 O site é publicado como um Worker do Cloudflare com arquivos estáticos, conectado a este repositório. Configuração do projeto no painel: comando de build `npm run build` e comando de deploy `npx wrangler deploy`. O arquivo `wrangler.toml` aponta para a pasta `dist/`.
 
+Cada commit na branch `main` dispara uma publicação nova. Para conferir se ela deu certo, abra o Worker `ondetembarra` no painel do Cloudflare e veja a aba Deployments. Se a ligação com o GitHub cair, os commits feitos nesse intervalo não são publicados sozinhos depois: é preciso reconectar o repositório no painel e fazer um novo commit na `main`.
+
 ### Lista de locais que vem com o app
 
 A lista fica em `src/data/locais-brasil.json` e é publicada junto com o app. Para atualizá-la com o que mudou no OpenStreetMap, rode `node scripts/atualizar-locais.mjs` (Node 22.18 ou mais recente) e envie o arquivo gerado. A primeira execução leva cerca de duas horas, porque o serviço gratuito de endereços aceita uma consulta por segundo. Os dados são do OpenStreetMap (licença ODbL), com o crédito exibido no mapa.
