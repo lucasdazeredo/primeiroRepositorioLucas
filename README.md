@@ -35,6 +35,8 @@ A câmera e o GPS do celular só funcionam em endereço `https` (ou em `localhos
 
 O site é publicado como um Worker do Cloudflare com arquivos estáticos, conectado a este repositório. Configuração do projeto no painel: comando de build `npm run build` e comando de deploy `npx wrangler deploy`. O arquivo `wrangler.toml` aponta para a pasta `dist/`.
 
+Cada commit na branch `main` dispara uma publicação nova. Para conferir se ela deu certo, abra o Worker `ondetembarra` no painel do Cloudflare e veja a aba Deployments. Se a ligação com o GitHub cair, os commits feitos nesse intervalo não são publicados sozinhos depois: é preciso reconectar o repositório no painel e fazer um novo commit na `main`.
+
 ### Vista da rua (Mapillary)
 
 Para ligar a vista da rua, crie uma conta gratuita em mapillary.com, registre um aplicativo em mapillary.com/dashboard/developers e copie o "Client Token". No painel do Cloudflare, nas variáveis de build do projeto, crie `VITE_MAPILLARY_TOKEN` com esse valor e publique de novo. Sem a variável, o app funciona igual e só não busca a vista da rua. Para testar no computador, coloque a mesma variável em um arquivo `.env.local` (que não vai para o repositório).
