@@ -11,7 +11,7 @@ Este repositório contém o protótipo funcional do app, um web app instalável 
 - Página do local: fotos, equipamentos, botão "Como chegar", confirmação de que o local ainda existe e relatos de mudanças ou problemas.
 - Lista de locais, ordenada por distância quando a localização está ativa.
 - Novidades: locais novos, confirmações e relatos.
-- Importação das academias ao ar livre já cadastradas no OpenStreetMap para a área visível do mapa.
+- Importação das academias ao ar livre já cadastradas no OpenStreetMap para a área visível do mapa. Cada local importado recebe o nome da praça ou do parque onde fica; quando não há praça nem parque identificável, o nome é o tipo do local seguido da rua.
 
 ## Limitação importante do protótipo
 

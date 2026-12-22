@@ -6,7 +6,7 @@ import MapView, { type MapHandle } from './components/MapView'
 import PlaceCard from './components/PlaceCard'
 import PlacePage from './components/PlacePage'
 import { distanceKm, locate, timeAgo, type LatLng } from './geo'
-import { fetchOsmPlaces } from './osm'
+import { fetchOsmPlaces, fixOsmNames } from './osm'
 import { addPlaces, backfillCities, useLoaded, usePlaces } from './store'
 import { cityLabel, neighborhoodLabel, type Feature, type Place } from './types'
 
@@ -137,7 +137,7 @@ export default function App() {
       const fresh = found.filter((p) => !known.has(p.osmId))
       if (fresh.length) {
         await addPlaces(fresh)
-        backfillCities()
+        fixOsmNames().then(backfillCities)
       }
       toast(
         fresh.length

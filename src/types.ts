@@ -73,6 +73,10 @@ export interface Place {
   reports: Report[]
   source: 'user' | 'osm'
   osmId?: string
+  // De onde veio o nome de um local importado: do próprio item no OpenStreetMap ('osm'),
+  // da praça ou parque onde ele fica ('area'), da rua ou bairro ('street'), ou ainda
+  // sem nada além do tipo ('generic'). Sem valor: ainda não foi verificado.
+  nameFrom?: 'osm' | 'area' | 'street' | 'generic'
 }
 
 export const NO_CITY = 'Cidade não identificada'
