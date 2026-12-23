@@ -85,6 +85,23 @@ export default function App() {
   const activeCity = cities.some(([c]) => c === city) ? city : ''
 
   // Bairros da cidade escolhida.
+  // Vitrine da página de entrada: três locais com foto, de cidades diferentes,
+  // com preferência para os que têm foto enviada por alguém.
+  const featured = useMemo(() => {
+    const withPhoto = places
+      .filter((p) => p.city && p.status !== 'pending' && (p.photos.length > 0 || p.wikiPhoto))
+      .sort((a, b) => Number(b.photos.length > 0) - Number(a.photos.length > 0) || b.confirmations - a.confirmations)
+    const seen = new Set<string>()
+    const picked: Place[] = []
+    for (const p of withPhoto) {
+      if (seen.has(p.city!)) continue
+      seen.add(p.city!)
+      picked.push(p)
+      if (picked.length === 3) break
+    }
+    return picked
+  }, [places])
+
   const hoods = useMemo(() => {
     const count = new Map<string, number>()
     for (const p of places)
@@ -188,7 +205,7 @@ export default function App() {
   }
 
   if (route.name === 'home') {
-    return <Landing total={places.length} cities={cities} onPickCity={pickCityFromHome} />
+    return <Landing total={places.length} cities={cities} featured={featured} onPickCity={pickCityFromHome} />
   }
 
   if (route.name === 'new') {
@@ -220,7 +237,7 @@ export default function App() {
         ) : (
           <div className="page">
             <div className="empty">
-              <Logo size={40} color="#0b7a48" />
+              <Logo size={40} color="#0C3B2E" />
               <h2>{loaded ? 'Local não encontrado' : 'Carregando…'}</h2>
               {loaded && (
                 <>
@@ -252,10 +269,8 @@ export default function App() {
           <div className="map-top">
             <div className="brand-bar">
               <a className="brand-home" href="#/" aria-label="Página inicial do Onde Tem Barra">
-                <Logo size={24} />
-                <span className="wordmark">
-                  onde tem <b>barra</b>
-                </span>
+                <Logo size={20} />
+                <span className="wordmark">onde tem barra</span>
               </a>
               <span className="count">
                 {visible.length} {visible.length === 1 ? 'local' : 'locais'}
@@ -276,9 +291,6 @@ export default function App() {
             <button className="fab fab-light" aria-label="Ir para minha localização" onClick={findMe}>
               <Icon name="target" />
             </button>
-            <a className="fab" aria-label="Adicionar local" href="#/novo">
-              <Icon name="plus" size={26} />
-            </a>
           </div>
 
           {selected ? (
@@ -286,12 +298,17 @@ export default function App() {
               <button className="sheet-close" aria-label="Fechar" onClick={() => setSelectedId(null)}>
                 <Icon name="close" size={18} />
               </button>
-              <PlaceCard place={selected} userPos={userPos} />
+              <div className="sheet-row">
+                <PlaceThumb place={selected} />
+                <div className="grow">
+                  <PlaceCard place={selected} userPos={userPos} />
+                </div>
+              </div>
               <div className="sheet-actions">
-                <a className="btn btn-line" href={directionsUrl(selected)} target="_blank" rel="noreferrer">
+                <a className="btn btn-dark" href={directionsUrl(selected)} target="_blank" rel="noreferrer">
                   <Icon name="route" size={18} /> Como chegar
                 </a>
-                <a className="btn btn-dark" href={`#/local/${selected.id}`}>
+                <a className="btn btn-line" href={`#/local/${selected.id}`}>
                   Ver local
                 </a>
               </div>
@@ -343,6 +360,9 @@ export default function App() {
           <Icon name="list" />
           Lista
         </a>
+        <a className="tab-add" href="#/novo" aria-label="Adicionar local">
+          <Icon name="plus" size={26} />
+        </a>
         <a href="#/novidades" aria-current={route.name === 'feed' ? 'page' : undefined}>
           <Icon name="bell" />
           Novidades
@@ -355,6 +375,27 @@ export default function App() {
       </nav>
       <Toast msg={toastMsg} />
     </div>
+  )
+}
+
+/** Miniatura do local: foto enviada, foto da Wikipédia ou, sem nenhuma, o símbolo do app. */
+function PlaceThumb({ place: p }: { place: Place }) {
+  if (p.photos[0]) return <img src={p.photos[0]} alt="" />
+  if (p.wikiPhoto) {
+    return (
+      <img
+        src={wikiPhotoUrl(p.wikiPhoto, 330)}
+        alt=""
+        title={`Foto de ${p.wikiPhoto.title} (Wikimedia Commons)`}
+        loading="lazy"
+        onError={onWikiPhotoError(p.wikiPhoto, 330)}
+      />
+    )
+  }
+  return (
+    <span className="thumb-empty">
+      <Logo size={24} />
+    </span>
   )
 }
 
@@ -463,7 +504,7 @@ function ListPage({
         <Filters active={filters} onChange={setFilters} freeOnly={freeOnly} onFreeOnly={setFreeOnly} />
         {sorted.length === 0 ? (
           <div className="empty">
-            <Logo size={40} color="#0b7a48" />
+            <Logo size={40} color="#0C3B2E" />
             <h2>{total === 0 ? 'Nenhum local cadastrado ainda' : 'Nenhum local com esses filtros'}</h2>
             <p className="muted">
               {total === 0 ? 'Adicione o lugar onde você treina e ajude quem está começando.' : 'Tire algum filtro ou escolha outra cidade.'}
@@ -479,21 +520,7 @@ function ListPage({
                 {items.map((p) => (
                   <li key={p.id}>
                     <a href={`#/local/${p.id}`} className="place-item">
-                      {p.photos[0] ? (
-                        <img src={p.photos[0]} alt="" />
-                      ) : p.wikiPhoto ? (
-                        <img
-                          src={wikiPhotoUrl(p.wikiPhoto, 330)}
-                          alt=""
-                          title={`Foto de ${p.wikiPhoto.title} (Wikimedia Commons)`}
-                          loading="lazy"
-                          onError={onWikiPhotoError(p.wikiPhoto, 330)}
-                        />
-                      ) : (
-                        <span className="thumb-empty">
-                          <Logo size={24} color="#0b7a48" />
-                        </span>
-                      )}
+                      <PlaceThumb place={p} />
                       <div className="grow">
                         <PlaceCard place={p} userPos={userPos} />
                       </div>
@@ -537,7 +564,7 @@ function FeedPage({ places }: { places: Place[] }) {
         </header>
         {events.length === 0 ? (
           <div className="empty">
-            <Logo size={40} color="#0b7a48" />
+            <Logo size={40} color="#0C3B2E" />
             <h2>Ainda não há novidades</h2>
             <p className="muted">Elas aparecem quando alguém adiciona, confirma ou relata algo sobre um local.</p>
           </div>
