@@ -6,6 +6,9 @@ export const RULES = {
   // Locais e fotos só aparecem para todos depois que um administrador aprova.
   // Com false, tudo é publicado na hora.
   requireApproval: true,
+  // Enviar locais e fotos exige o e-mail confirmado. Só vale quando o envio de e-mails
+  // está ligado (segredo RESEND_API_KEY); administradores e contas do Google não precisam.
+  requireVerifiedEmail: true,
   maxPhotosPerUpload: 6,
   maxPhotoBytes: 900_000,
   // Limites por pessoa, por dia (não valem para administradores).

@@ -5,7 +5,7 @@ import { compressPhoto } from '../photo'
 import { createPlace, useSession } from '../api'
 import { loadShared } from '../store'
 import { CONDITIONS, EQUIPMENT, PLACE_TYPES, type Feature, type PlaceType } from '../types'
-import { AuthForm } from './Account'
+import { AuthForm, ConfirmNotice } from './Account'
 import { Icon, Pin } from './Icons'
 import { createBaseMap, lastView } from './MapView'
 import { usePhotoInputs } from './PhotoInputs'
@@ -29,7 +29,7 @@ const Step = ({ n, title, hint }: { n: number; title: string; hint?: string }) =
 // Só quem tem conta adiciona locais, para o envio ir ao banco compartilhado.
 export default function AddPlace(props: Props) {
   const { ready, user } = useSession()
-  if (user) return <AddPlaceForm {...props} />
+  if (user && !user.mustConfirm) return <AddPlaceForm {...props} />
   return (
     <div className="page">
       <div className="topbar">
@@ -39,7 +39,9 @@ export default function AddPlace(props: Props) {
         <h1 className="h-small">Adicionar local</h1>
       </div>
       <div className="page-body">
-        {ready ? (
+        {user ? (
+          <ConfirmNotice />
+        ) : ready ? (
           <AuthForm intro="Para adicionar um local, entre ou crie sua conta. É grátis e leva um minuto. Assim o local aparece para todo mundo, e não só no seu aparelho." />
         ) : (
           <p className="muted">Carregando…</p>
