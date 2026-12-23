@@ -50,6 +50,10 @@ export function locate(): Promise<LatLng> {
 export const directionsUrl = (p: LatLng) =>
   `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`
 
+// Abre o ponto do local no Google Maps (o mapa com o marcador, não a rota).
+export const mapsUrl = (p: LatLng) =>
+  `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`
+
 // Converte um endereço digitado em coordenadas, usando a busca do OpenStreetMap (Nominatim).
 export async function geocode(address: string, near: LatLng): Promise<LatLng | null> {
   const d = 0.5

@@ -14,7 +14,8 @@ export default defineConfig({
         short_name: 'Onde Tem Barra',
         description: 'O mapa de quem treina na rua.',
         lang: 'pt-BR',
-        start_url: '.',
+        // O app instalado abre direto no mapa; a página de entrada é para quem chega pelo site.
+        start_url: './#/mapa',
         scope: '.',
         display: 'standalone',
         background_color: '#F4F1E8',

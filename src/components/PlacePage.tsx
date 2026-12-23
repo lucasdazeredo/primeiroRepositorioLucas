@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { directionsUrl, distanceKm, formatDistance, timeAgo, type LatLng } from '../geo'
+import { directionsUrl, distanceKm, formatDistance, mapsUrl, timeAgo, type LatLng } from '../geo'
 import { compressPhoto } from '../photo'
 import { newId, removePlace, updatePlace } from '../store'
 import { onWikiPhotoError, wikiPhotoCredit, wikiPhotoPage, wikiPhotoUrl, type WikiCredit } from '../wikiPhoto'
@@ -130,10 +130,10 @@ export default function PlacePage({ place, userPos, onBack, toast }: Props) {
           {(place.address || where) && (
             <p className="place-where">
               <Icon name="pin" size={18} />
-              <span>
+              <a href={mapsUrl(place)} target="_blank" rel="noreferrer" aria-label={`${place.address || where} (abrir no Google Maps)`}>
                 {place.address && <span className="text">{place.address}</span>}
                 {where && <span className="muted">{where}</span>}
-              </span>
+              </a>
             </p>
           )}
           <p className="status-row">

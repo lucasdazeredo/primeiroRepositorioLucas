@@ -6,6 +6,7 @@ Este repositório contém o protótipo funcional do app, um web app instalável 
 
 ## O que já funciona
 
+- Página de entrada na raiz do site: apresenta o problema de quem treina na rua, como o app ajuda e as cidades com mais locais. O mapa fica em `#/mapa`, e o app instalado abre direto nele.
 - Mapa com os locais e filtros por equipamento e condições (barra fixa, paralelas, iluminação etc.).
 - Cadastro de local: fotos, posição no mapa ou pelo GPS, tipo de local e o que tem lá.
 - Página do local: fotos, equipamentos, botão "Como chegar", confirmação de que o local ainda existe e relatos de mudanças ou problemas.
@@ -54,6 +55,7 @@ Quem já tem locais no aparelho não perde nada: um local importado antes contin
 ## Estrutura
 
 - `src/App.tsx`: telas de mapa, lista e novidades, e a navegação.
+- `src/components/Landing.tsx`: página de entrada do site.
 - `src/components/`: mapa, filtros, página do local e formulário de cadastro.
 - `src/store.ts`: armazenamento dos locais.
 - `src/baseList.ts` e `src/baseMerge.ts`: a lista de locais que vem com o app e como ela convive com os locais do aparelho.
