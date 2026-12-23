@@ -17,7 +17,7 @@ import {
 } from '../api'
 import { timeAgo } from '../geo'
 import { loadShared, usePlaces, useShared } from '../store'
-import { featureLabel, typeLabel } from '../types'
+import { QUALITY, SCORE_LABELS, featureLabel, formatPrice, typeLabel } from '../types'
 import { Icon, Logo } from './Icons'
 
 // Entrar ou criar conta. Também é usado na tela de adicionar local, para quem ainda não entrou.
@@ -534,6 +534,21 @@ function Queue({ toast }: { toast(msg: string): void }) {
                 <h2>{p.name}</h2>
                 <p className="text">{p.address}</p>
                 {p.features.length > 0 && <p className="muted">{p.features.map(featureLabel).join(' · ')}</p>}
+                {(p.priceDay != null || p.priceMonth != null) && (
+                  <p className="text">
+                    {[p.priceDay != null && `Diária ${formatPrice(p.priceDay)}`, p.priceMonth != null && `Mensalidade ${formatPrice(p.priceMonth)}`]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                )}
+                {p.scores && (
+                  <p className="muted">
+                    Qualidade:{' '}
+                    {QUALITY.filter((q) => p.scores![q.key] != null)
+                      .map((q) => `${q.label.toLowerCase()} ${SCORE_LABELS[p.scores![q.key]! - 1].toLowerCase()}`)
+                      .join(' · ')}
+                  </p>
+                )}
                 {p.notes && <p className="text">{p.notes}</p>}
                 <p className="small muted">
                   Enviado por {p.author} ({p.authorEmail}) {timeAgo(p.createdAt)} ·{' '}

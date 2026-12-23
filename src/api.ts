@@ -2,7 +2,7 @@
 // fotos compartilhados. A sessão fica em um cookie que o navegador envia sozinho.
 import { useSyncExternalStore } from 'react'
 import type { Rules } from '../worker/rules'
-import type { Feature, PlaceType } from './types'
+import type { Feature, PlaceType, Quality, Scores } from './types'
 
 export interface Me {
   id: string
@@ -27,6 +27,9 @@ export interface SharedPlace {
   lng: number
   features: Feature[]
   notes: string
+  // Só em academia paga, em centavos.
+  priceDay: number | null
+  priceMonth: number | null
   status: 'pending' | 'approved' | 'rejected'
   createdAt: number
   author: string
@@ -40,13 +43,21 @@ export interface SharedPhoto {
   mine: boolean
 }
 
+export interface SharedRating extends Quality {
+  placeId: string
+}
+
 export interface SharedData {
   places: SharedPlace[]
   photos: SharedPhoto[]
+  // Falta na resposta guardada por uma versão antiga do app.
+  ratings?: SharedRating[]
 }
 
 export interface PendingPlace extends SharedPlace {
   authorEmail: string
+  // A avaliação que quem enviou deu ao local.
+  scores: Scores | null
   photoIds: string[]
 }
 
@@ -64,6 +75,9 @@ export type NewPlace = Pick<SharedPlace, 'name' | 'address' | 'type' | 'lat' | '
   neighborhood?: string
   state?: string
   photos: string[]
+  priceDay?: number | null
+  priceMonth?: number | null
+  scores?: Scores
 }
 
 export const photoUrl = (id: string) => `/api/photos/${id}`
@@ -167,6 +181,7 @@ export const fetchShared = () => call<SharedData>('/places')
 export const createPlace = (place: NewPlace) => call<{ id: string; status: 'pending' | 'approved' }>('/places', 'POST', place)
 export const uploadPhotos = (placeId: string, photos: string[]) =>
   call<{ status: 'pending' | 'approved' }>('/photos', 'POST', { placeId, photos })
+export const ratePlace = (placeId: string, scores: Scores) => call('/ratings', 'POST', { placeId, scores })
 export const deleteSharedPlace = (id: string) => call(`/places/${id}`, 'DELETE')
 export const deleteSharedPhoto = (id: string) => call(`/photos/${id}`, 'DELETE')
 

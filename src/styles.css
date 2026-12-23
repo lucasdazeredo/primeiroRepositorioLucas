@@ -413,3 +413,32 @@ textarea { resize: vertical; display: block; }
 .mine-list { display: flex; flex-direction: column; }
 .mine-list a { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 15px; font-weight: 600; }
 .mine-list li:first-child a { border-top: 0; }
+
+/* Qualidade do local e valores da academia paga */
+.q-1 { --q: #c0392b; } .q-2 { --q: #d9731a; } .q-3 { --q: #b98900; } .q-4 { --q: #3f9d4a; } .q-5 { --q: #0b7a48; }
+.q-chip { font-size: 12.5px; font-weight: 700; color: var(--q); white-space: nowrap; }
+.q-chip::before { content: '★ '; }
+.q-overall { display: flex; align-items: center; gap: 12px; }
+.q-overall > span { display: flex; flex-direction: column; gap: 1px; }
+.q-num { font: 800 22px/1 Archivo, sans-serif; color: #fff; background: var(--q); border-radius: 12px; padding: 10px 12px; }
+.q-bars { display: flex; flex-direction: column; gap: 10px; }
+.q-bars li { display: grid; grid-template-columns: minmax(0, 1fr) 72px 62px; align-items: center; gap: 10px; font-size: 14px; }
+.q-bars b { font-size: 13px; text-align: right; }
+.q-bar { height: 8px; border-radius: 4px; background: var(--areia); overflow: hidden; }
+.q-bar i { display: block; height: 100%; border-radius: 4px; background: var(--q); }
+.q-input { display: flex; flex-direction: column; gap: 16px; }
+.q-input > div { display: flex; flex-direction: column; gap: 4px; }
+.q-scale { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin-top: 4px; }
+.q-scale button { min-height: 42px; padding: 0 2px; border: 1.5px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); font-size: 12.5px; font-weight: 600; }
+.q-scale .q-on { background: var(--q); border-color: var(--q); color: #fff; }
+.price-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.price-row > div { display: flex; flex-direction: column; gap: 6px; }
+.price-field { position: relative; }
+.price-field span { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 15px; pointer-events: none; }
+.price-field input { padding-left: 40px; }
+.prices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.prices div { background: var(--areia); border-radius: var(--r-ctl); padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.prices dt { font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.prices dd { margin: 0; font: 800 19px/1.2 Archivo, sans-serif; color: var(--mata); }
+.badge-paid { background: #fff0d6; color: #8a5300; }
+.tag-paid { background: #fff0d6; color: #8a5300; }

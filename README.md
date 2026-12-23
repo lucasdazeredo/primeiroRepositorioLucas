@@ -24,6 +24,8 @@ Os locais e as fotos enviados por quem tem conta ficam em um banco de dados no C
 - **Conta:** a pessoa cria uma conta própria (nome, e-mail e senha) ou entra com o Google, quando ele está ligado (veja abaixo). Com o envio de e-mails ligado (veja abaixo), a conta própria confirma o e-mail por um link e ganha o "Esqueci minha senha".
 - **Administrador:** a primeira conta criada no site publicado. É ela que aprova os envios, na aba Conta.
 - **Regras:** ficam em `worker/rules.ts`. Hoje um local novo exige pelo menos uma foto (`requirePhoto`), e locais e fotos só aparecem para todos depois da aprovação do administrador (`requireApproval`). Trocar para `false` e publicar muda o comportamento.
+- **Qualidade:** quem tem conta dá nota de 1 a 5 ao estado dos equipamentos, à conservação, à limpeza e à segurança de qualquer local, inclusive os da lista que vem com o app. Cada pessoa tem uma avaliação por local (tabela `ratings`) e pode mudá-la; o app mostra a média. As notas não passam por aprovação, porque não têm texto. Os itens ficam em `QUALITY`, em `src/types.ts`.
+- **Academia paga:** é um tipo de local (`academia_paga`). Só ele aceita os valores de diária e mensalidade, opcionais, guardados em centavos nas colunas `price_day` e `price_month`. O filtro "Só gratuitos" esconde essas academias.
 - **Fotos:** ficam no mesmo banco. No plano gratuito do Cloudflare o banco comporta 500 MB, cerca de 2 mil fotos; perto disso, vale mover as fotos para o R2.
 - **O que ainda fica só no aparelho:** confirmações ("ainda existe") e relatos, os locais importados pelo mapa e os locais cadastrados antes de existirem contas. Estes últimos ganham o botão "Enviar para todos" na página do local.
 
