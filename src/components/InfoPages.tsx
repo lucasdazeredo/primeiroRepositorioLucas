@@ -1,4 +1,5 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { sendContactMessage, useSession } from '../api'
 import { SITE } from '../siteInfo'
 import { Logo } from './Icons'
 
@@ -126,6 +127,7 @@ function Terms() {
       <h2>3. Sua conta</h2>
       <ul>
         <li>Informe dados verdadeiros e mantenha a sua senha em segredo.</li>
+        <li>Para enviar locais e fotos, pode ser preciso confirmar o seu e-mail pelo link que enviamos a ele.</li>
         <li>Você é responsável pelo que for feito com a sua conta.</li>
         <li>
           Você pode pedir a exclusão da sua conta a qualquer momento pela página de <a href="#/contato">contato</a>.
@@ -161,7 +163,7 @@ function Terms() {
       <p>
         Os locais e as fotos enviados passam por uma conferência antes de aparecerem para todos. Podemos recusar, editar
         ou remover qualquer conteúdo que descumpra estes termos, e suspender ou encerrar contas que insistam no
-        descumprimento.
+        descumprimento. Você recebe um e-mail avisando se o seu local foi aprovado ou recusado.
       </p>
       <p>
         Se você encontrar um conteúdo que considera errado, ofensivo ou que viola um direito seu, avise pela página de{' '}
@@ -258,7 +260,9 @@ function Privacy() {
           <b>Nome de exibição.</b> Aparece publicamente junto dos locais que você enviar.
         </li>
         <li>
-          <b>E-mail.</b> Usado para identificar a sua conta e falar com você sobre ela. Não aparece para outras pessoas.
+          <b>E-mail.</b> Usado para identificar a sua conta e para enviar os avisos dela: confirmação do cadastro,
+          criação de nova senha e retorno sobre os locais que você enviou. Não aparece para outros usuários; só quem
+          confere os envios, na administração do app, consegue ver.
         </li>
         <li>
           <b>Senha.</b> Guardada apenas de forma embaralhada (hash). Nós não conseguimos ler a sua senha.
@@ -281,6 +285,14 @@ function Privacy() {
         </li>
       </ul>
 
+      <h3>Se você escreve pela página de contato</h3>
+      <ul>
+        <li>
+          <b>Nome, e-mail e mensagem.</b> São enviados por e-mail para a nossa caixa de contato, para podermos
+          responder. Não ficam guardados no banco de dados do app.
+        </li>
+      </ul>
+
       <h3>Dados técnicos e de segurança</h3>
       <ul>
         <li>
@@ -288,7 +300,12 @@ function Privacy() {
           dias, ou até você sair. É o único tipo de cookie que usamos, e ele é necessário para o login funcionar.
         </li>
         <li>
-          <b>Endereço IP.</b> Para barrar abusos, como muitas tentativas de senha, guardamos por até 2 dias um código
+          <b>Links enviados por e-mail.</b> O link de confirmação do cadastro vale 3 dias, e o de nova senha, 1 hora.
+          Guardamos apenas um código embaralhado de cada link, apagado quando ele é usado ou perde a validade.
+        </li>
+        <li>
+          <b>Endereço IP.</b> Para barrar abusos, como muitas tentativas de senha ou de mensagens, guardamos por até 2
+          dias um código
           derivado do seu endereço IP, que não permite ler o IP original.
         </li>
         <li>
@@ -308,6 +325,10 @@ function Privacy() {
           <b>Conferir os envios, evitar abusos e proteger o serviço:</b> legítimo interesse (art. 7º, IX).
         </li>
         <li>
+          <b>Enviar os e-mails da conta</b> (confirmação, nova senha e retorno sobre os seus locais): execução dos
+          Termos de uso (art. 7º, V). Não enviamos propaganda.
+        </li>
+        <li>
           <b>Responder às suas mensagens e pedidos:</b> execução dos Termos e cumprimento de obrigações legais (art. 7º,
           II e V).
         </li>
@@ -322,6 +343,10 @@ function Privacy() {
       <ul>
         <li>
           <b>Cloudflare.</b> Hospeda o site e o banco de dados onde ficam as contas, os locais e as fotos.
+        </li>
+        <li>
+          <b>Resend.</b> Serviço que entrega os e-mails do app. Recebe o seu endereço de e-mail e o conteúdo de cada
+          mensagem enviada a você, e também as mensagens escritas pela página de contato.
         </li>
         <li>
           <b>Google.</b> Apenas se você escolher entrar com o Google. O app também carrega as fontes de texto dos
@@ -361,7 +386,12 @@ function Privacy() {
           sem ligação com o seu nome.
         </li>
         <li>
-          <b>Sessões:</b> até 60 dias. <b>Código de segurança derivado do IP:</b> até 2 dias.
+          <b>Sessões:</b> até 60 dias. <b>Código de segurança derivado do IP:</b> até 2 dias.{' '}
+          <b>Links de confirmação e de nova senha:</b> até 3 dias e até 1 hora.
+        </li>
+        <li>
+          <b>Mensagens de contato:</b> ficam na nossa caixa de e-mail pelo tempo necessário para responder e acompanhar
+          o assunto.
         </li>
       </ul>
 
@@ -427,7 +457,75 @@ const TOPICS: { title: string; text: string; subject: string }[] = [
   },
 ]
 
+function ContactForm() {
+  const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [sent, setSent] = useState(false)
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      await sendContactMessage(name.trim(), email.trim(), message.trim())
+      setSent(true)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível enviar a mensagem agora.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (sent)
+    return (
+      <div className="info-form info-sent" role="status">
+        <h2>Mensagem enviada</h2>
+        <p>Obrigado por escrever. A resposta vai chegar no e-mail {email.trim()}.</p>
+      </div>
+    )
+
+  return (
+    <form className="info-form auth-form" onSubmit={submit}>
+      <h2>Envie uma mensagem</h2>
+      <div className="field">
+        <label htmlFor="ct-name" className="label">
+          Seu nome
+        </label>
+        <input id="ct-name" type="text" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" minLength={2} maxLength={60} required />
+      </div>
+      <div className="field">
+        <label htmlFor="ct-email" className="label">
+          Seu e-mail <span className="req">para a resposta</span>
+        </label>
+        <input id="ct-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="voce@exemplo.com" autoComplete="email" maxLength={120} required />
+      </div>
+      <div className="field">
+        <label htmlFor="ct-msg" className="label">
+          Mensagem
+        </label>
+        <textarea id="ct-msg" rows={6} value={message} onChange={(e) => setMessage(e.target.value)} minLength={10} maxLength={2000} required />
+      </div>
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+      <button className="btn btn-primary big" disabled={busy}>
+        {busy ? 'Enviando…' : 'Enviar mensagem'}
+      </button>
+      <p className="small muted">
+        Usamos o seu nome e o seu e-mail só para responder. Veja a <a href="#/privacidade">Política de privacidade</a>.
+      </p>
+    </form>
+  )
+}
+
 function Contact() {
+  // O formulário só aparece quando o app está com o envio de e-mails ligado.
+  const { mail } = useSession()
   return (
     <>
       <h1>Contato</h1>
@@ -440,6 +538,8 @@ function Contact() {
         </strong>
         <p>Procuramos responder em até 5 dias úteis.</p>
       </div>
+
+      {mail && <ContactForm />}
 
       <h2>Sobre o que você pode escrever</h2>
       <ul className="info-topics">

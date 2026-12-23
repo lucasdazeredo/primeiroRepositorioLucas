@@ -193,8 +193,16 @@ export function AuthForm({ intro }: { intro?: string }) {
         )}
         {mode === 'register' && (
           <p className="small muted">
-            Seu e-mail é usado só para a sua conta e não aparece para ninguém. Seu nome aparece nos locais que você
-            enviar.
+            Seu e-mail é usado só para a sua conta e não aparece para outras pessoas. Seu nome aparece nos locais que
+            você enviar. Ao criar a conta, por aqui ou pelo Google, você concorda com os{' '}
+            <a className="text-link" href="#/termos">
+              Termos de uso
+            </a>{' '}
+            e com a{' '}
+            <a className="text-link" href="#/privacidade">
+              Política de privacidade
+            </a>
+            .
           </p>
         )}
       </form>
