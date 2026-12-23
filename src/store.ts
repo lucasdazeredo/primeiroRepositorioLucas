@@ -2,24 +2,29 @@ import { get, set } from 'idb-keyval'
 import { useSyncExternalStore } from 'react'
 import { decodeBase, osmIdsOf, type BaseFile } from './baseList'
 import { completeFromBase, mergePlaces } from './baseMerge'
+import { fetchShared, type SharedData } from './api'
 import { reverseGeocode } from './geo'
 import { fallbackName } from './placeName'
+import { toLocal, withShared } from './shared'
 import { typeLabel, type Place } from './types'
 
-// Protótipo: os dados ficam só neste aparelho (IndexedDB do navegador).
-// Trocar este arquivo por um backend (ex.: Supabase) torna os locais compartilhados.
-//
-// O app mostra duas coisas juntas: a lista pronta de locais do Brasil, que vem com o app
-// (baseList.ts) e não é gravada no aparelho, e os locais do aparelho: os que a pessoa
-// cadastrou, os que ela importou pelo mapa e os da lista em que ela mexeu (confirmou,
-// fotografou, relatou). Só os do aparelho são gravados.
+// O app mostra três coisas juntas:
+// - a lista pronta de locais do Brasil, que vem com o app (baseList.ts) e não é gravada
+//   no aparelho;
+// - os locais e fotos do banco compartilhado, enviados por quem tem conta (api.ts);
+// - os locais do aparelho (IndexedDB do navegador): os que a pessoa importou pelo mapa,
+//   os antigos cadastrados antes de existir o banco e os da lista em que ela mexeu
+//   (confirmou, relatou). Confirmações e relatos ainda ficam só no aparelho.
 const KEY = 'otb:places:v1'
 // Locais da lista que a pessoa excluiu, para não voltarem na próxima abertura.
 const HIDDEN_KEY = 'otb:hidden:v1'
+// Última resposta do banco compartilhado, para o app abrir com ela quando estiver sem internet.
+const SHARED_KEY = 'otb:shared:v1'
 
 let stored: Place[] = []
 let base: Place[] = []
 let hidden = new Set<string>()
+let shared: SharedData = { places: [], photos: [] }
 let places: Place[] = []
 let knownOsm = new Set<string>()
 let loaded = false
@@ -28,8 +33,22 @@ const listeners = new Set<() => void>()
 const emit = () => listeners.forEach((l) => l())
 
 const rebuild = () => {
-  places = mergePlaces(stored, base, hidden)
+  places = withShared(mergePlaces(stored, base, hidden), shared)
 }
+
+// Busca os locais e fotos compartilhados. Chamar de novo depois de entrar, sair ou enviar algo.
+export async function loadShared() {
+  try {
+    shared = await fetchShared()
+    set(SHARED_KEY, shared).catch(() => {})
+  } catch {
+    if (!shared.places.length && !shared.photos.length) shared = (await get<SharedData>(SHARED_KEY).catch(() => null)) ?? shared
+  }
+  rebuild()
+  emit()
+}
+
+export const getShared = () => shared
 
 export async function loadPlaces() {
   stored = (await get<Place[]>(KEY)) ?? []
@@ -72,7 +91,7 @@ export const addPlaces = (ps: Place[]) => commit([...ps, ...stored])
 export const updatePlace = (id: string, fn: (p: Place) => Place) => {
   if (stored.some((p) => p.id === id)) return commit(stored.map((p) => (p.id === id ? fn(p) : p)))
   const fromBase = places.find((p) => p.id === id)
-  return fromBase ? commit([fn(fromBase), ...stored]) : Promise.resolve()
+  return fromBase ? commit([fn(toLocal(fromBase)), ...stored]) : Promise.resolve()
 }
 
 // Só os locais do aparelho.
@@ -104,6 +123,10 @@ const subscribe = (l: () => void) => {
 
 export function usePlaces() {
   return useSyncExternalStore(subscribe, () => places)
+}
+
+export function useShared() {
+  return useSyncExternalStore(subscribe, () => shared)
 }
 
 export function useLoaded() {

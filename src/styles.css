@@ -71,7 +71,7 @@ button:disabled { opacity: 0.5; cursor: default; }
   padding-bottom: var(--safe-b);
   background: var(--mata);
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   z-index: 5;
 }
 .tabbar a {
@@ -178,12 +178,12 @@ button:disabled { opacity: 0.5; cursor: default; }
 .icon-btn { width: 44px; height: 44px; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; color: var(--mata); border-radius: 12px; }
 .round-btn { width: 42px; height: 42px; border-radius: 21px; border: 0; background: #fff; color: var(--mata); display: flex; align-items: center; justify-content: center; box-shadow: var(--shadow-2); }
 .link-danger { align-self: center; min-height: 44px; border: 0; background: none; color: #a4262c; font-size: 14px; font-weight: 600; padding: 0 12px; }
-input[type='text'], textarea {
+input[type='text'], input[type='email'], input[type='password'], textarea {
   width: 100%; border: 1.5px solid #c9cfc8; border-radius: var(--r-ctl); background: #fff; padding: 12px; font-size: 16px;
   transition: border-color 0.15s, box-shadow 0.15s;
 }
-input[type='text']::placeholder, textarea::placeholder { color: #8b958f; }
-input[type='text']:focus, textarea:focus { outline: none; border-color: var(--folha); box-shadow: 0 0 0 3px rgba(43, 214, 123, 0.25); }
+input[type='text']::placeholder, input[type='email']::placeholder, input[type='password']::placeholder, textarea::placeholder { color: #8b958f; }
+input[type='text']:focus, input[type='email']:focus, input[type='password']:focus, textarea:focus { outline: none; border-color: var(--folha); box-shadow: 0 0 0 3px rgba(43, 214, 123, 0.25); }
 textarea { resize: vertical; display: block; }
 .field-row { display: flex; gap: 8px; }
 .field-row input { flex: 1; min-width: 0; }
@@ -261,11 +261,11 @@ textarea { resize: vertical; display: block; }
 .leaflet-container { font: inherit; }
 .leaflet-control-attribution { font-size: 10px; }
 
-/* Vista da rua (Mapillary) nos locais importados sem foto */
+/* Foto do lugar (Wikipédia / Wikimedia Commons) nos locais sem foto enviada */
 .gallery { position: relative; }
-.street-tag { position: absolute; left: 12px; bottom: 12px; background: rgba(15, 61, 46, 0.85); color: #fff; font-size: 12.5px; font-weight: 600; border-radius: 8px; padding: 4px 9px; }
-.street-credit { margin: 0; padding: 10px 16px 0; font-size: 12.5px; line-height: 1.45; color: var(--muted, #5b6660); }
-.street-credit a { color: inherit; text-decoration: underline; }
+.wiki-tag { position: absolute; left: 12px; bottom: 12px; background: rgba(15, 61, 46, 0.85); color: #fff; font-size: 12.5px; font-weight: 600; border-radius: 8px; padding: 4px 9px; }
+.wiki-credit { margin: 0; padding: 10px 16px 0; font-size: 12.5px; line-height: 1.45; color: var(--muted, #5b6660); }
+.wiki-credit a { color: inherit; text-decoration: underline; }
 
 /* Página de entrada */
 .brand-home { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
@@ -342,3 +342,31 @@ textarea { resize: vertical; display: block; }
   .lp-actions > * { flex: 1 1 100%; }
   .lp-cta-box { flex-direction: column; align-items: stretch; padding: 28px 22px; }
 }
+
+
+/* Conta, login e aprovação dos envios */
+.tab-badge { position: absolute; top: 8px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--grama); color: var(--mata); font-size: 11px; font-weight: 800; line-height: 18px; text-align: center; }
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; background: var(--areia); border-radius: var(--r-ctl); }
+.seg button { min-height: 40px; border: 0; border-radius: 9px; background: transparent; font-size: 14px; font-weight: 700; color: var(--muted); }
+.seg button[aria-pressed='true'] { background: #fff; color: var(--mata); box-shadow: var(--shadow-1); }
+.auth-form { display: flex; flex-direction: column; gap: 12px; }
+.auth-form .field { display: flex; flex-direction: column; gap: 6px; }
+.auth-or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12.5px; }
+.auth-or::before, .auth-or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.form-error { background: #fdecec; color: #8a1f24; border-radius: 10px; padding: 10px 12px; font-size: 14px; }
+.notice { display: flex; gap: 10px; align-items: flex-start; background: #fff6dc; border: 1px solid #f0dca0; color: #5c4a10; border-radius: var(--r-ctl); padding: 12px; font-size: 14px; line-height: 1.45; }
+.notice svg { flex-shrink: 0; margin-top: 1px; }
+.pill { align-self: flex-start; display: inline-block; font-size: 12px; font-weight: 700; border-radius: 6px; padding: 3px 8px; white-space: nowrap; }
+.pill-wait { background: #fff1c9; color: #6b5200; }
+.pill-ok { background: var(--menta); color: var(--folha); }
+.pill-no { background: #fdecec; color: #8a1f24; }
+.row-between { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.queue { display: flex; flex-direction: column; gap: 12px; }
+.queue-item { display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--line); border-radius: var(--r-ctl); padding: 12px; }
+.queue-photos { display: flex; gap: 8px; overflow-x: auto; }
+.queue-photos img { width: 132px; height: 132px; object-fit: cover; border-radius: 10px; flex-shrink: 0; background: var(--areia); }
+.queue-item a { color: var(--folha); font-weight: 600; text-decoration: underline; }
+.btn-danger-line { background: #fff; color: #a4262c; border-color: #e6bcbe; }
+.mine-list { display: flex; flex-direction: column; }
+.mine-list a { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 15px; font-weight: 600; }
+.mine-list li:first-child a { border-top: 0; }
