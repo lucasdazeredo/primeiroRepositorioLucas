@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import telaMapa from '../assets/tela-mapa.webp'
 import { NO_CITY } from '../types'
 import { Icon, Logo, type IconName } from './Icons'
+import { InfoLinks } from './InfoPages'
 
 interface Props {
   total: number
@@ -204,7 +205,10 @@ export default function Landing({ total, cities, onPickCity }: Props) {
               onde tem <b>barra</b>
             </span>
           </span>
-          <p>
+          <InfoLinks />
+        </div>
+        <div className="lp-wrap">
+          <p className="lp-foot-note">
             Mapas e parte dos locais:{' '}
             <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
               colaboradores do OpenStreetMap
