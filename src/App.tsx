@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import AddPlace from './components/AddPlace'
+import Landing from './components/Landing'
 import Filters from './components/Filters'
 import { Icon, Logo, type IconName } from './components/Icons'
 import MapView, { type MapHandle } from './components/MapView'
@@ -12,6 +13,7 @@ import { fillStreetPhotos, refreshStreetPhoto } from './streetView'
 import { cityLabel, neighborhoodLabel, type Feature, type Place } from './types'
 
 type Route =
+  | { name: 'home' }
   | { name: 'map' }
   | { name: 'list' }
   | { name: 'feed' }
@@ -20,10 +22,12 @@ type Route =
 
 function parseRoute(hash: string): Route {
   const h = hash.replace(/^#\/?/, '')
+  if (h === 'mapa') return { name: 'map' }
   if (h === 'lista') return { name: 'list' }
   if (h === 'novidades') return { name: 'feed' }
   if (h === 'novo') return { name: 'new' }
   if (h.startsWith('local/')) return { name: 'place', id: h.slice(6) }
+  if (h === '') return { name: 'home' }
   return { name: 'map' }
 }
 
@@ -56,7 +60,7 @@ export default function App() {
 
   const routePlaceName = route.name === 'place' ? places.find((p) => p.id === route.id)?.name : undefined
   useEffect(() => {
-    const section = { map: '', list: 'Locais', feed: 'Novidades', new: 'Adicionar local', place: routePlaceName ?? '' }[route.name]
+    const section = { home: '', map: 'Mapa', list: 'Locais', feed: 'Novidades', new: 'Adicionar local', place: routePlaceName ?? '' }[route.name]
     document.title = section ? `${section} · Onde Tem Barra` : 'Onde Tem Barra: o mapa de quem treina na rua'
   }, [route.name, routePlaceName])
 
@@ -94,6 +98,23 @@ export default function App() {
       ),
     [places, filters, activeCity, activeHood],
   )
+
+  // Cidade escolhida na página de entrada: o mapa ainda não existe, então o
+  // enquadramento fica para quando ele abrir.
+  const pendingFit = useRef(false)
+  const pickCityFromHome = (next: string) => {
+    setCity(next)
+    setHood('')
+    setSelectedId(null)
+    pendingFit.current = true
+    go('/mapa')
+  }
+  useEffect(() => {
+    if (route.name !== 'map' || !pendingFit.current) return
+    pendingFit.current = false
+    if (activeCity) mapHandle.current?.fitTo(places.filter((p) => cityLabel(p) === activeCity))
+    // Só ao chegar no mapa.
+  }, [route.name])
 
   const pickCity = (next: string) => {
     setCity(next)
@@ -159,17 +180,21 @@ export default function App() {
     }
   }
 
+  if (route.name === 'home') {
+    return <Landing total={places.length} cities={cities} onPickCity={pickCityFromHome} />
+  }
+
   if (route.name === 'new') {
     return (
       <>
         <AddPlace
-          onClose={() => go('/')}
+          onClose={() => go('/mapa')}
           onCreated={(id) => {
             setFilters([])
             setCity('')
             setHood('')
             setSelectedId(id)
-            go('/')
+            go('/mapa')
           }}
           toast={toast}
         />
@@ -183,7 +208,7 @@ export default function App() {
     return (
       <>
         {place ? (
-          <PlacePage place={place} userPos={userPos} onBack={() => history.length > 1 ? history.back() : go('/')} toast={toast} />
+          <PlacePage place={place} userPos={userPos} onBack={() => history.length > 1 ? history.back() : go('/mapa')} toast={toast} />
         ) : (
           <div className="page">
             <div className="empty">
@@ -192,7 +217,7 @@ export default function App() {
               {loaded && (
                 <>
                   <p className="muted">Ele pode ter sido excluído ou o endereço está incorreto.</p>
-                  <a className="btn btn-dark" href="#/">
+                  <a className="btn btn-dark" href="#/mapa">
                     Voltar ao mapa
                   </a>
                 </>
@@ -218,10 +243,12 @@ export default function App() {
           />
           <div className="map-top">
             <div className="brand-bar">
-              <Logo size={24} />
-              <span className="wordmark">
-                onde tem <b>barra</b>
-              </span>
+              <a className="brand-home" href="#/" aria-label="Página inicial do Onde Tem Barra">
+                <Logo size={24} />
+                <span className="wordmark">
+                  onde tem <b>barra</b>
+                </span>
+              </a>
               <span className="count">
                 {visible.length} {visible.length === 1 ? 'local' : 'locais'}
               </span>
@@ -297,7 +324,7 @@ export default function App() {
       {route.name === 'feed' && <FeedPage places={places} />}
 
       <nav className="tabbar">
-        <a href="#/" aria-current={route.name === 'map' ? 'page' : undefined}>
+        <a href="#/mapa" aria-current={route.name === 'map' ? 'page' : undefined}>
           <Icon name="map" />
           Mapa
         </a>
