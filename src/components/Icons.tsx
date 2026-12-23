@@ -1,13 +1,14 @@
+// Símbolo da marca: uma barra fixa vista de frente.
 const GLYPH = (c: string) =>
-  `<path d="M2.5 4.5H29.5" stroke="${c}" stroke-width="3.4" stroke-linecap="round" fill="none"/><path d="M6.5 4.5L10 18M25.5 4.5L22 18" stroke="${c}" stroke-width="3" stroke-linecap="round" fill="none"/><path fill-rule="evenodd" fill="${c}" d="M16 12A9.5 9.5 0 0 1 25.5 21.5C25.5 27.2 19.8 32.7 16 37 12.2 32.7 6.5 27.2 6.5 21.5A9.5 9.5 0 0 1 16 12ZM16 17.9A3.6 3.6 0 1 0 16 25.1 3.6 3.6 0 0 0 16 17.9Z"/>`
+  `<path d="M2.5 7H29.500M8.500 7V33.500M23.500 7V33.500" stroke="${c}" stroke-width="4" stroke-linecap="round" fill="none"/>`
 
 // Marcador do mapa: gota com contorno branco e uma barra fixa desenhada dentro.
 export const pinSvg = (fill: string, glyph: string) =>
   `<svg viewBox="0 0 32 40" width="100%" height="100%" aria-hidden="true"><path d="M16 1.5C8.5 1.5 2.5 7.4 2.5 14.8 2.5 24.6 16 38.5 16 38.5S29.5 24.6 29.5 14.8C29.5 7.4 23.5 1.5 16 1.5Z" fill="${fill}" stroke="#fff" stroke-width="2"/><path d="M9 10.5H23M11.8 10.5V20M20.2 10.5V20" fill="none" stroke="${glyph}" stroke-width="2.5" stroke-linecap="round"/></svg>`
 
 export const PIN_COLORS: Record<'normal' | 'selected' | 'unconfirmed', [fill: string, glyph: string]> = {
-  normal: ['#0F3D2E', '#2BD67B'],
-  selected: ['#2BD67B', '#0F3D2E'],
+  normal: ['#0C3B2E', '#FFFFFF'],
+  selected: ['#C8F169', '#0C3B2E'],
   unconfirmed: ['#6B7F75', '#FFFFFF'],
 }
 
@@ -20,7 +21,7 @@ export function Pin({ size = 36 }: { size?: number }) {
   )
 }
 
-export function Logo({ size = 28, color = '#0F3D2E' }: { size?: number; color?: string }) {
+export function Logo({ size = 28, color = '#0C3B2E' }: { size?: number; color?: string }) {
   return (
     <svg
       width={size}
@@ -50,6 +51,7 @@ const PATHS = {
   alert: 'M12 4 2.5 20h19L12 4zM12 10v4.5M12 17.5h.01',
   user: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4.5 20.5a7.5 7.5 0 0 1 15 0',
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4',
+  arrow: 'M5 12h14M13 6l6 6-6 6',
 } as const
 
 export type IconName = keyof typeof PATHS

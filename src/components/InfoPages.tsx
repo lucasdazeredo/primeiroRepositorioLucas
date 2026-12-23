@@ -585,12 +585,12 @@ export default function InfoPages({ page }: { page: InfoPage }) {
       <header className="lp-top">
         <div className="lp-wrap lp-top-row">
           <a className="lp-brand" href="#/" aria-label="Onde Tem Barra, página inicial">
-            <Logo size={24} color="#2BD67B" />
+            <Logo size={24} />
             <span className="wordmark">
               onde tem <b>barra</b>
             </span>
           </a>
-          <a className="btn btn-primary lp-top-cta" href="#/mapa">
+          <a className="btn btn-dark lp-top-cta" href="#/mapa">
             Abrir o mapa
           </a>
         </div>
@@ -605,7 +605,7 @@ export default function InfoPages({ page }: { page: InfoPage }) {
       <footer className="lp-foot">
         <div className="lp-wrap lp-foot-row">
           <a className="lp-brand" href="#/" aria-label="Onde Tem Barra, página inicial">
-            <Logo size={20} color="#2BD67B" />
+            <Logo size={20} />
             <span className="wordmark">
               onde tem <b>barra</b>
             </span>
