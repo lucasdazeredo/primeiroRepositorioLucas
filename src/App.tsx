@@ -4,7 +4,7 @@ import Account from './components/Account'
 import AddPlace from './components/AddPlace'
 import Landing from './components/Landing'
 import Filters from './components/Filters'
-import { Icon, Logo, type IconName } from './components/Icons'
+import { Icon, Logo, Wordmark, type IconName } from './components/Icons'
 import MapView, { type MapHandle } from './components/MapView'
 import PlaceCard from './components/PlaceCard'
 import PlacePage from './components/PlacePage'
@@ -237,7 +237,7 @@ export default function App() {
         ) : (
           <div className="page">
             <div className="empty">
-              <Logo size={40} color="#0C3B2E" />
+              <Logo size={40} />
               <h2>{loaded ? 'Local não encontrado' : 'Carregando…'}</h2>
               {loaded && (
                 <>
@@ -269,8 +269,8 @@ export default function App() {
           <div className="map-top">
             <div className="brand-bar">
               <a className="brand-home" href="#/" aria-label="Página inicial do Onde Tem Barra">
-                <Logo size={20} />
-                <span className="wordmark">onde tem barra</span>
+                <Logo size={26} />
+                <Wordmark />
               </a>
               <span className="count">
                 {visible.length} {visible.length === 1 ? 'local' : 'locais'}
@@ -504,7 +504,7 @@ function ListPage({
         <Filters active={filters} onChange={setFilters} freeOnly={freeOnly} onFreeOnly={setFreeOnly} />
         {sorted.length === 0 ? (
           <div className="empty">
-            <Logo size={40} color="#0C3B2E" />
+            <Logo size={40} />
             <h2>{total === 0 ? 'Nenhum local cadastrado ainda' : 'Nenhum local com esses filtros'}</h2>
             <p className="muted">
               {total === 0 ? 'Adicione o lugar onde você treina e ajude quem está começando.' : 'Tire algum filtro ou escolha outra cidade.'}
@@ -564,7 +564,7 @@ function FeedPage({ places }: { places: Place[] }) {
         </header>
         {events.length === 0 ? (
           <div className="empty">
-            <Logo size={40} color="#0C3B2E" />
+            <Logo size={40} />
             <h2>Ainda não há novidades</h2>
             <p className="muted">Elas aparecem quando alguém adiciona, confirma ou relata algo sobre um local.</p>
           </div>

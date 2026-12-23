@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { sendContactMessage, useSession } from '../api'
 import { SITE } from '../siteInfo'
-import { Logo } from './Icons'
+import { Logo, Wordmark } from './Icons'
 
 export type InfoPage = 'about' | 'terms' | 'privacy' | 'contact'
 
@@ -585,10 +585,8 @@ export default function InfoPages({ page }: { page: InfoPage }) {
       <header className="lp-top">
         <div className="lp-wrap lp-top-row">
           <a className="lp-brand" href="#/" aria-label="Onde Tem Barra, página inicial">
-            <Logo size={24} />
-            <span className="wordmark">
-              onde tem <b>barra</b>
-            </span>
+            <Logo size={30} />
+            <Wordmark />
           </a>
           <a className="btn btn-dark lp-top-cta" href="#/mapa">
             Abrir o mapa
@@ -605,10 +603,8 @@ export default function InfoPages({ page }: { page: InfoPage }) {
       <footer className="lp-foot">
         <div className="lp-wrap lp-foot-row">
           <a className="lp-brand" href="#/" aria-label="Onde Tem Barra, página inicial">
-            <Logo size={20} />
-            <span className="wordmark">
-              onde tem <b>barra</b>
-            </span>
+            <Logo size={24} />
+            <Wordmark />
           </a>
           <InfoLinks current={page} />
         </div>

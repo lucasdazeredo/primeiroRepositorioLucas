@@ -199,7 +199,7 @@ export default function PlacePage({ place, userPos, onBack, toast }: Props) {
           </div>
         ) : (
           <div className="gallery-empty">
-            <Logo size={40} color="#0C3B2E" />
+            <Logo size={40} />
             <p>Este local ainda não tem fotos</p>
           </div>
         )}
