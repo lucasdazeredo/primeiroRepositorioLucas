@@ -85,6 +85,9 @@ export interface Place {
   reports: Report[]
   source: 'user' | 'osm'
   osmId?: string
+  // Só nos locais da lista que vem com o app: os outros itens do OpenStreetMap que são
+  // o mesmo lugar (por exemplo, cada aparelho da mesma praça mapeado separadamente).
+  alsoOsmIds?: string[]
   // De onde veio o nome de um local importado: do próprio item no OpenStreetMap ('osm'),
   // da praça ou parque onde ele fica ('area'), da rua ou bairro ('street'), ou ainda
   // sem nada além do tipo ('generic'). Sem valor: ainda não foi verificado.

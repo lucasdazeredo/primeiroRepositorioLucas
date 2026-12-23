@@ -1,7 +1,7 @@
 // Vista da rua dos locais importados, pelas fotos abertas do Mapillary (licença CC BY-SA).
 // A foto é tirada da rua, perto do local: pode não mostrar os aparelhos. Por isso ela é
 // sempre exibida com a marca "Vista da rua" e nunca entra no lugar das fotos enviadas.
-import { getPlaces, updatePlace } from './store'
+import { getPlaces, getStoredPlaces, updatePlace } from './store'
 import type { Place, StreetPhoto } from './types'
 
 // Chave de aplicativo (client token) do Mapillary, definida na publicação.
@@ -99,29 +99,45 @@ const wantsStreetPhoto = (p: Place, now: number) =>
   !p.streetPhoto &&
   (p.streetCheckedAt == null || now - p.streetCheckedAt > RECHECK_MS)
 
+// Busca a vista da rua de um local, se ele ainda não tem. Devolve false quando a consulta
+// falhou (sem rede, chave recusada ou limite atingido).
+async function fetchStreetPhoto(id: string) {
+  const place = getPlaces().find((p) => p.id === id)
+  if (!place || !wantsStreetPhoto(place, Date.now())) return true
+  let photo: StreetPhoto | null
+  try {
+    photo = await findStreetPhoto(place)
+  } catch {
+    return false
+  }
+  await updatePlace(id, (p) => ({ ...p, streetPhoto: photo ?? undefined, streetCheckedAt: Date.now() }))
+  return true
+}
+
+// Em segundo plano, só os locais do aparelho. Os da lista que vem com o app são milhares:
+// a vista da rua de cada um é buscada quando a pessoa abre a página dele.
 let filling = false
 export async function fillStreetPhotos() {
   if (!TOKEN || filling) return
   filling = true
   try {
-    const ids = getPlaces()
+    const ids = getStoredPlaces()
       .filter((p) => wantsStreetPhoto(p, Date.now()))
       .map((p) => p.id)
     for (const id of ids) {
-      const place = getPlaces().find((p) => p.id === id)
-      if (!place || !wantsStreetPhoto(place, Date.now())) continue
-      let photo: StreetPhoto | null
-      try {
-        photo = await findStreetPhoto(place)
-      } catch {
-        break // sem rede, chave recusada ou limite atingido: tenta de novo na próxima abertura
-      }
-      await updatePlace(id, (p) => ({ ...p, streetPhoto: photo ?? undefined, streetCheckedAt: Date.now() }))
+      if (!(await fetchStreetPhoto(id))) break // tenta de novo na próxima abertura
       await new Promise((r) => setTimeout(r, 250))
     }
   } finally {
     filling = false
   }
+}
+
+const asked = new Set<string>()
+export function ensureStreetPhoto(placeId: string) {
+  if (!TOKEN || asked.has(placeId)) return
+  asked.add(placeId)
+  void fetchStreetPhoto(placeId)
 }
 
 // Os endereços das imagens do Mapillary podem deixar de valer com o tempo. Quando a
