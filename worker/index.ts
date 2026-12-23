@@ -1,0 +1,621 @@
+// Servidor do Onde Tem Barra: contas, locais e fotos compartilhados entre todos os aparelhos.
+// Roda no mesmo Worker do Cloudflare que entrega o site; os dados ficam no banco D1 (DB).
+// Tudo o que não começa com /api/ é o site, entregue pelos arquivos estáticos.
+import { FEATURES, PLACE_TYPES } from '../src/types'
+import { RULES, type Rules } from './rules'
+
+interface Env {
+  DB: D1Database
+  ASSETS: Fetcher
+  // Login com Google: só fica ligado quando os dois segredos existem no Worker.
+  GOOGLE_CLIENT_ID?: string
+  GOOGLE_CLIENT_SECRET?: string
+}
+
+interface User {
+  id: string
+  name: string
+  email: string
+  admin: boolean
+}
+
+// As tabelas são criadas no primeiro acesso, para a publicação não depender de nenhum
+// comando além do deploy. Mudanças futuras entram como novas linhas aqui (ALTER TABLE etc.).
+const SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
+    pass_hash TEXT, pass_salt TEXT, google_sub TEXT UNIQUE,
+    is_admin INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires_at INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS places (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL, address TEXT NOT NULL,
+    city TEXT, neighborhood TEXT, state TEXT, type TEXT NOT NULL, lat REAL NOT NULL, lng REAL NOT NULL,
+    features TEXT NOT NULL, notes TEXT NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS places_status ON places (status)`,
+  `CREATE TABLE IF NOT EXISTS photos (
+    id TEXT PRIMARY KEY, place_id TEXT NOT NULL, user_id TEXT NOT NULL, status TEXT NOT NULL,
+    created_at INTEGER NOT NULL, data BLOB NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS photos_place ON photos (place_id)`,
+  `CREATE INDEX IF NOT EXISTS photos_status ON photos (status)`,
+  `CREATE TABLE IF NOT EXISTS throttle (key TEXT NOT NULL, at INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS throttle_key ON throttle (key, at)`,
+]
+
+let schemaReady: Promise<unknown> | undefined
+const ensureSchema = (db: D1Database) =>
+  (schemaReady ??= db.batch(SCHEMA.map((sql) => db.prepare(sql))).catch((e) => {
+    schemaReady = undefined
+    throw e
+  }))
+
+const SESSION_COOKIE = 'otb_session'
+const OAUTH_COOKIE = 'otb_oauth'
+const SESSION_DAYS = 60
+const DAY = 86_400_000
+
+class HttpError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message)
+  }
+}
+const fail = (status: number, message: string): never => {
+  throw new HttpError(status, message)
+}
+
+const json = (data: unknown, status = 200, headers: HeadersInit = {}) =>
+  new Response(JSON.stringify(data), {
+    status,
+    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers },
+  })
+
+const hex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('')
+const randomHex = (bytes: number) => hex(crypto.getRandomValues(new Uint8Array(bytes)).buffer)
+const sha256 = async (text: string) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))
+
+async function hashPassword(password: string, salt: string) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits'])
+  // 100 mil rodadas é o máximo que o Cloudflare Workers aceita.
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(salt), iterations: 100_000 },
+    key,
+    256,
+  )
+  return hex(bits)
+}
+
+// Compara sem revelar, pelo tempo de resposta, em que ponto os textos diferem.
+function sameText(a: string, b: string) {
+  if (a.length !== b.length) return false
+  let diff = 0
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i)
+  return diff === 0
+}
+
+const cookieOf = (req: Request, name: string) =>
+  (req.headers.get('Cookie') ?? '')
+    .split(';')
+    .map((c) => c.trim())
+    .find((c) => c.startsWith(name + '='))
+    ?.slice(name.length + 1)
+
+const cookie = (name: string, value: string, maxAgeSeconds: number, path = '/') =>
+  `${name}=${value}; Path=${path}; Max-Age=${maxAgeSeconds}; HttpOnly; Secure; SameSite=Lax`
+
+async function currentUser(req: Request, env: Env): Promise<User | null> {
+  const token = cookieOf(req, SESSION_COOKIE)
+  if (!token) return null
+  const row = await env.DB.prepare(
+    `SELECT u.id, u.name, u.email, u.is_admin FROM sessions s JOIN users u ON u.id = s.user_id
+     WHERE s.token_hash = ? AND s.expires_at > ?`,
+  )
+    .bind(await sha256(token), Date.now())
+    .first<{ id: string; name: string; email: string; is_admin: number }>()
+  return row ? { id: row.id, name: row.name, email: row.email, admin: row.is_admin === 1 } : null
+}
+
+async function startSession(env: Env, userId: string) {
+  const token = randomHex(32)
+  await env.DB.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)')
+    .bind(await sha256(token), userId, Date.now() + SESSION_DAYS * DAY)
+    .run()
+  return cookie(SESSION_COOKIE, token, SESSION_DAYS * 86_400)
+}
+
+// Limite de tentativas: no máximo `max` usos da mesma chave dentro da janela.
+async function allow(env: Env, key: string, windowMs: number, max: number) {
+  const now = Date.now()
+  const used = await env.DB.prepare('SELECT COUNT(*) AS n FROM throttle WHERE key = ? AND at > ?')
+    .bind(key, now - windowMs)
+    .first<{ n: number }>()
+  if ((used?.n ?? 0) >= max) return false
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO throttle (key, at) VALUES (?, ?)').bind(key, now),
+    env.DB.prepare('DELETE FROM throttle WHERE at < ?').bind(now - 2 * DAY),
+  ])
+  return true
+}
+
+const ipKey = (req: Request) => sha256(req.headers.get('CF-Connecting-IP') ?? 'sem-ip')
+
+async function body(req: Request): Promise<Record<string, unknown>> {
+  if (!(req.headers.get('Content-Type') ?? '').includes('application/json')) fail(415, 'Formato não aceito.')
+  const data = await req.json().catch(() => null)
+  if (!data || typeof data !== 'object' || Array.isArray(data)) fail(400, 'Pedido inválido.')
+  return data as Record<string, unknown>
+}
+
+const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
+const optional = (v: unknown, max: number) => text(v, max) || null
+
+const publicUser = (u: User) => ({ id: u.id, name: u.name, email: u.email, admin: u.admin })
+const rules: Rules = {
+  requirePhoto: RULES.requirePhoto,
+  requireApproval: RULES.requireApproval,
+  maxPhotosPerUpload: RULES.maxPhotosPerUpload,
+}
+
+// ---------- Contas ----------
+
+async function register(req: Request, env: Env) {
+  const data = await body(req)
+  const name = text(data.name, 40)
+  const email = text(data.email, 120).toLowerCase()
+  const password = typeof data.password === 'string' ? data.password : ''
+  if (name.length < 2) fail(400, 'Diga como você quer ser chamado.')
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail(400, 'Confira o e-mail.')
+  if (password.length < 8 || password.length > 200) fail(400, 'A senha precisa ter pelo menos 8 caracteres.')
+  if (!(await allow(env, `reg:${await ipKey(req)}`, DAY, 5)))
+    fail(429, 'Muitas contas criadas a partir desta conexão hoje. Tente amanhã.')
+
+  const existing = await env.DB.prepare('SELECT pass_hash FROM users WHERE email = ?').bind(email).first<{ pass_hash: string | null }>()
+  if (existing)
+    fail(409, existing.pass_hash ? 'Já existe uma conta com este e-mail. Use "Entrar".' : 'Esta conta entra com o Google.')
+
+  const id = randomHex(8)
+  const salt = randomHex(16)
+  // A primeira conta criada é a do administrador, que aprova os envios.
+  await env.DB.prepare(
+    `INSERT INTO users (id, email, name, pass_hash, pass_salt, is_admin, created_at)
+     SELECT ?, ?, ?, ?, ?, NOT EXISTS (SELECT 1 FROM users), ?`,
+  )
+    .bind(id, email, name, await hashPassword(password, salt), salt, Date.now())
+    .run()
+  const user = await env.DB.prepare('SELECT is_admin FROM users WHERE id = ?').bind(id).first<{ is_admin: number }>()
+  return json({ user: { id, name, email, admin: user?.is_admin === 1 } }, 201, { 'Set-Cookie': await startSession(env, id) })
+}
+
+async function login(req: Request, env: Env) {
+  const data = await body(req)
+  const email = text(data.email, 120).toLowerCase()
+  const password = typeof data.password === 'string' ? data.password : ''
+  if (!(await allow(env, `login:${await ipKey(req)}:${email}`, 15 * 60_000, 10)))
+    fail(429, 'Muitas tentativas. Espere alguns minutos e tente de novo.')
+  const row = await env.DB.prepare('SELECT id, name, email, pass_hash, pass_salt, is_admin FROM users WHERE email = ?')
+    .bind(email)
+    .first<{ id: string; name: string; email: string; pass_hash: string | null; pass_salt: string | null; is_admin: number }>()
+  if (row && !row.pass_hash) fail(401, 'Esta conta entra com o Google.')
+  // Calcula a senha mesmo quando a conta não existe, para a resposta demorar o mesmo.
+  const given = await hashPassword(password, row?.pass_salt ?? 'sem-conta')
+  if (!row || !row.pass_hash || !sameText(given, row.pass_hash)) return fail(401, 'E-mail ou senha incorretos.')
+  return json(
+    { user: { id: row.id, name: row.name, email: row.email, admin: row.is_admin === 1 } },
+    200,
+    { 'Set-Cookie': await startSession(env, row.id) },
+  )
+}
+
+async function logout(req: Request, env: Env) {
+  const token = cookieOf(req, SESSION_COOKIE)
+  if (token) await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await sha256(token)).run()
+  return json({ ok: true }, 200, { 'Set-Cookie': cookie(SESSION_COOKIE, '', 0) })
+}
+
+const googleOn = (env: Env) => Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET)
+const googleRedirect = (url: URL) => `${url.origin}/api/auth/google/callback`
+const backToApp = (url: URL, problem?: string, setCookie?: string[]) => {
+  const headers = new Headers({ Location: `${url.origin}/#/conta${problem ? `?erro=${problem}` : ''}` })
+  for (const c of setCookie ?? []) headers.append('Set-Cookie', c)
+  return new Response(null, { status: 302, headers })
+}
+
+function googleStart(url: URL, env: Env) {
+  if (!googleOn(env)) return backToApp(url, 'google')
+  const state = randomHex(16)
+  const to = new URL('https://accounts.google.com/o/oauth2/v2/auth')
+  to.search = new URLSearchParams({
+    client_id: env.GOOGLE_CLIENT_ID!,
+    redirect_uri: googleRedirect(url),
+    response_type: 'code',
+    scope: 'openid email profile',
+    state,
+    prompt: 'select_account',
+  }).toString()
+  return new Response(null, {
+    status: 302,
+    headers: { Location: to.toString(), 'Set-Cookie': cookie(OAUTH_COOKIE, state, 600, '/api/auth') },
+  })
+}
+
+async function googleCallback(req: Request, url: URL, env: Env) {
+  const clear = cookie(OAUTH_COOKIE, '', 0, '/api/auth')
+  const state = url.searchParams.get('state')
+  const code = url.searchParams.get('code')
+  if (!googleOn(env) || !code || !state || state !== cookieOf(req, OAUTH_COOKIE)) return backToApp(url, 'google', [clear])
+
+  const res = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      code,
+      client_id: env.GOOGLE_CLIENT_ID!,
+      client_secret: env.GOOGLE_CLIENT_SECRET!,
+      redirect_uri: googleRedirect(url),
+      grant_type: 'authorization_code',
+    }),
+  })
+  if (!res.ok) return backToApp(url, 'google', [clear])
+  // O id_token chega direto do Google por conexão segura, então o conteúdo dele é confiável.
+  const { id_token } = (await res.json()) as { id_token?: string }
+  let claims: { sub?: string; email?: string; email_verified?: boolean; name?: string; given_name?: string }
+  try {
+    const part = id_token!.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+    claims = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(part), (c) => c.charCodeAt(0))))
+  } catch {
+    return backToApp(url, 'google', [clear])
+  }
+  if (!claims.sub || !claims.email || claims.email_verified !== true) return backToApp(url, 'google', [clear])
+
+  const email = claims.email.toLowerCase()
+  const name = text(claims.given_name ?? claims.name ?? email.split('@')[0], 40) || 'Atleta'
+  let user = await env.DB.prepare('SELECT id FROM users WHERE google_sub = ?').bind(claims.sub).first<{ id: string }>()
+  if (!user) {
+    const byEmail = await env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(email).first<{ id: string }>()
+    if (byEmail) {
+      // O Google confirmou que o e-mail é desta pessoa. A senha antiga deixa de valer,
+      // porque a conta com senha pode ter sido criada por outra pessoa com este e-mail.
+      await env.DB.batch([
+        env.DB.prepare('UPDATE users SET google_sub = ?, pass_hash = NULL, pass_salt = NULL WHERE id = ?').bind(claims.sub, byEmail.id),
+        env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(byEmail.id),
+      ])
+      user = byEmail
+    } else {
+      const id = randomHex(8)
+      await env.DB.prepare(
+        `INSERT INTO users (id, email, name, google_sub, is_admin, created_at)
+         SELECT ?, ?, ?, ?, NOT EXISTS (SELECT 1 FROM users), ?`,
+      )
+        .bind(id, email, name, claims.sub, Date.now())
+        .run()
+      user = { id }
+    }
+  }
+  return backToApp(url, undefined, [clear, await startSession(env, user.id)])
+}
+
+// ---------- Locais e fotos ----------
+
+const TYPE_KEYS = new Set<string>(PLACE_TYPES.map((t) => t.key))
+const FEATURE_KEYS = new Set<string>(FEATURES.map((f) => f.key))
+// Local da lista que vem com o app (ou importado do OpenStreetMap): a foto fica ligada ao código dele.
+const OSM_PLACE_ID = /^osm-(node|way|relation)-\d{1,20}$/
+const JPEG_PREFIX = 'data:image/jpeg;base64,'
+
+function decodePhotos(value: unknown): Uint8Array[] {
+  if (value == null) return []
+  if (!Array.isArray(value)) fail(400, 'Fotos inválidas.')
+  const list = value as unknown[]
+  if (list.length > RULES.maxPhotosPerUpload) fail(400, `Envie no máximo ${RULES.maxPhotosPerUpload} fotos por vez.`)
+  return list.map((item) => {
+    if (typeof item !== 'string' || !item.startsWith(JPEG_PREFIX)) return fail(400, 'Foto em formato não aceito.')
+    let bytes: Uint8Array
+    try {
+      bytes = Uint8Array.from(atob(item.slice(JPEG_PREFIX.length)), (c) => c.charCodeAt(0))
+    } catch {
+      return fail(400, 'Foto em formato não aceito.')
+    }
+    if (bytes.length > RULES.maxPhotoBytes) fail(413, 'Uma das fotos é grande demais.')
+    if (bytes.length < 100 || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) fail(400, 'Foto em formato não aceito.')
+    return bytes
+  })
+}
+
+async function checkDaily(env: Env, user: User, table: 'places' | 'photos', adding: number) {
+  if (user.admin) return
+  const row = await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE user_id = ? AND created_at > ?`)
+    .bind(user.id, Date.now() - DAY)
+    .first<{ n: number }>()
+  const max = table === 'places' ? RULES.placesPerDay : RULES.photosPerDay
+  if ((row?.n ?? 0) + adding > max) fail(429, 'Você chegou ao limite de envios de hoje. Volte amanhã.')
+}
+
+const newStatus = (user: User) => (RULES.requireApproval && !user.admin ? 'pending' : 'approved')
+
+const insertPhoto = (env: Env, placeId: string, user: User, status: string, at: number, bytes: Uint8Array) =>
+  env.DB.prepare('INSERT INTO photos (id, place_id, user_id, status, created_at, data) VALUES (?, ?, ?, ?, ?, ?)').bind(
+    'f-' + randomHex(8),
+    placeId,
+    user.id,
+    status,
+    at,
+    bytes.buffer as ArrayBuffer,
+  )
+
+interface PlaceRow {
+  id: string
+  user_id: string
+  name: string
+  address: string
+  city: string | null
+  neighborhood: string | null
+  state: string | null
+  type: string
+  lat: number
+  lng: number
+  features: string
+  notes: string
+  status: string
+  created_at: number
+  author: string
+  author_email?: string
+}
+
+const placeOut = (r: PlaceRow, me: User | null) => ({
+  id: r.id,
+  name: r.name,
+  address: r.address,
+  city: r.city,
+  neighborhood: r.neighborhood,
+  state: r.state,
+  type: r.type,
+  lat: r.lat,
+  lng: r.lng,
+  features: JSON.parse(r.features) as string[],
+  notes: r.notes,
+  status: r.status,
+  createdAt: r.created_at,
+  author: r.author,
+  mine: me?.id === r.user_id,
+})
+
+async function listPlaces(env: Env, me: User | null) {
+  const mine = me?.id ?? ''
+  const [places, photos] = await env.DB.batch<Record<string, unknown>>([
+    env.DB.prepare(
+      `SELECT p.*, u.name AS author FROM places p JOIN users u ON u.id = p.user_id
+       WHERE p.status = 'approved' OR p.user_id = ? ORDER BY p.created_at DESC`,
+    ).bind(mine),
+    env.DB.prepare(
+      `SELECT id, place_id, user_id, status FROM photos
+       WHERE status = 'approved' OR user_id = ? ORDER BY created_at`,
+    ).bind(mine),
+  ])
+  return json({
+    places: (places.results as unknown as PlaceRow[]).map((r) => placeOut(r, me)),
+    photos: photos.results.map((r) => ({ id: r.id, placeId: r.place_id, status: r.status, mine: r.user_id === mine })),
+  })
+}
+
+async function createPlace(req: Request, env: Env, user: User) {
+  const data = await body(req)
+  const name = text(data.name, 80)
+  const address = text(data.address, 160)
+  const type = text(data.type, 40)
+  const lat = Number(data.lat)
+  const lng = Number(data.lng)
+  const features = Array.isArray(data.features) ? [...new Set(data.features.filter((f): f is string => FEATURE_KEYS.has(f as string)))] : []
+  if (!name) fail(400, 'Dê um nome ao local.')
+  if (!address) fail(400, 'Informe o endereço do local.')
+  if (!TYPE_KEYS.has(type)) fail(400, 'Escolha o tipo de local.')
+  // O guia é do Brasil: a posição precisa cair dentro do país (com folga).
+  if (!(lat > -35 && lat < 6.5 && lng > -75 && lng < -32)) fail(400, 'A posição no mapa precisa estar no Brasil.')
+  const photos = decodePhotos(data.photos)
+  if (RULES.requirePhoto && photos.length === 0) fail(400, 'Adicione pelo menos uma foto do local.')
+  await checkDaily(env, user, 'places', 1)
+
+  const id = 'c-' + randomHex(8)
+  const status = newStatus(user)
+  const now = Date.now()
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO places (id, user_id, name, address, city, neighborhood, state, type, lat, lng, features, notes, status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(
+      id,
+      user.id,
+      name,
+      address,
+      optional(data.city, 80),
+      optional(data.neighborhood, 80),
+      optional(data.state, 40),
+      type,
+      lat,
+      lng,
+      JSON.stringify(features),
+      text(data.notes, 500),
+      status,
+      now,
+    ),
+    ...photos.map((bytes, i) => insertPhoto(env, id, user, status, now + i, bytes)),
+  ])
+  return json({ id, status }, 201)
+}
+
+async function addPhotos(req: Request, env: Env, user: User) {
+  const data = await body(req)
+  const placeId = text(data.placeId, 60)
+  const photos = decodePhotos(data.photos)
+  if (!photos.length) fail(400, 'Nenhuma foto recebida.')
+  let placePending = false
+  if (!OSM_PLACE_ID.test(placeId)) {
+    const place = await env.DB.prepare('SELECT user_id, status FROM places WHERE id = ?').bind(placeId).first<{ user_id: string; status: string }>()
+    if (!place || place.status === 'rejected' || (place.status === 'pending' && place.user_id !== user.id && !user.admin))
+      return fail(404, 'Local não encontrado.')
+    placePending = place.status === 'pending'
+  }
+  await checkDaily(env, user, 'photos', photos.length)
+  // Foto em um local que ainda espera aprovação é aprovada junto com ele.
+  const status = placePending ? 'pending' : newStatus(user)
+  const now = Date.now()
+  await env.DB.batch(photos.map((bytes, i) => insertPhoto(env, placeId, user, status, now + i, bytes)))
+  return json({ status }, 201)
+}
+
+async function servePhoto(env: Env, id: string, me: User | null) {
+  const row = await env.DB.prepare('SELECT user_id, status, data FROM photos WHERE id = ?')
+    .bind(id)
+    .first<{ user_id: string; status: string; data: ArrayBuffer | number[] }>()
+  const visible = row && (row.status === 'approved' || me?.admin || me?.id === row.user_id)
+  if (!row || !visible) return new Response('Foto não encontrada', { status: 404 })
+  return new Response(row.data instanceof ArrayBuffer ? row.data : new Uint8Array(row.data), {
+    headers: {
+      'Content-Type': 'image/jpeg',
+      'X-Content-Type-Options': 'nosniff',
+      // A foto aprovada nunca muda; a que espera aprovação só o dono e o administrador veem.
+      'Cache-Control': row.status === 'approved' ? 'public, max-age=31536000, immutable' : 'private, no-store',
+    },
+  })
+}
+
+// Quem enviou pode apagar o próprio envio; o administrador pode apagar qualquer um.
+async function removePlace(env: Env, id: string, user: User) {
+  const place = await env.DB.prepare('SELECT user_id FROM places WHERE id = ?').bind(id).first<{ user_id: string }>()
+  if (!place || (place.user_id !== user.id && !user.admin)) return fail(404, 'Local não encontrado.')
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM photos WHERE place_id = ?').bind(id),
+    env.DB.prepare('DELETE FROM places WHERE id = ?').bind(id),
+  ])
+  return json({ ok: true })
+}
+
+async function removePhoto(env: Env, id: string, user: User) {
+  const photo = await env.DB.prepare('SELECT user_id FROM photos WHERE id = ?').bind(id).first<{ user_id: string }>()
+  if (!photo || (photo.user_id !== user.id && !user.admin)) return fail(404, 'Foto não encontrada.')
+  await env.DB.prepare('DELETE FROM photos WHERE id = ?').bind(id).run()
+  return json({ ok: true })
+}
+
+// ---------- Aprovação (só administradores) ----------
+
+async function pending(env: Env, me: User) {
+  const [places, photos] = await env.DB.batch<Record<string, unknown>>([
+    env.DB.prepare(
+      `SELECT p.*, u.name AS author, u.email AS author_email FROM places p JOIN users u ON u.id = p.user_id
+       WHERE p.status = 'pending' ORDER BY p.created_at`,
+    ),
+    env.DB.prepare(
+      `SELECT f.id, f.place_id, f.created_at, u.name AS author, u.email AS author_email, p.name AS place_name
+       FROM photos f JOIN users u ON u.id = f.user_id LEFT JOIN places p ON p.id = f.place_id
+       WHERE f.status = 'pending' ORDER BY f.created_at`,
+    ),
+  ])
+  const rows = places.results as unknown as PlaceRow[]
+  const pendingPlaces = new Set(rows.map((r) => r.id))
+  return json({
+    places: rows.map((r) => ({
+      ...placeOut(r, me),
+      authorEmail: r.author_email,
+      photoIds: photos.results.filter((f) => f.place_id === r.id).map((f) => f.id),
+    })),
+    // Fotos avulsas: enviadas para locais que já estão no mapa.
+    photos: photos.results
+      .filter((f) => !pendingPlaces.has(f.place_id as string))
+      .map((f) => ({ id: f.id, placeId: f.place_id, placeName: f.place_name, author: f.author, authorEmail: f.author_email, createdAt: f.created_at })),
+  })
+}
+
+// Quantos envios esperam aprovação: locais novos e fotos avulsas.
+async function pendingCount(env: Env) {
+  const row = await env.DB.prepare(
+    `SELECT (SELECT COUNT(*) FROM places WHERE status = 'pending') +
+            (SELECT COUNT(*) FROM photos WHERE status = 'pending'
+              AND place_id NOT IN (SELECT id FROM places WHERE status = 'pending')) AS n`,
+  ).first<{ n: number }>()
+  return row?.n ?? 0
+}
+
+async function review(req: Request, env: Env) {
+  const data = await body(req)
+  const id = text(data.id, 60)
+  const approve = data.action === 'approve'
+  if (!approve && data.action !== 'reject') fail(400, 'Ação inválida.')
+  if (data.kind === 'place') {
+    const place = await env.DB.prepare('SELECT user_id FROM places WHERE id = ?').bind(id).first<{ user_id: string }>()
+    if (!place) return fail(404, 'Local não encontrado.')
+    await env.DB.batch(
+      approve
+        ? [
+            env.DB.prepare(`UPDATE places SET status = 'approved' WHERE id = ?`).bind(id),
+            env.DB.prepare(`UPDATE photos SET status = 'approved' WHERE place_id = ? AND user_id = ? AND status = 'pending'`).bind(id, place.user_id),
+          ]
+        : [
+            // O local recusado fica registrado para quem enviou saber; as fotos são apagadas.
+            env.DB.prepare(`UPDATE places SET status = 'rejected' WHERE id = ?`).bind(id),
+            env.DB.prepare('DELETE FROM photos WHERE place_id = ?').bind(id),
+          ],
+    )
+  } else if (data.kind === 'photo') {
+    await env.DB.prepare(approve ? `UPDATE photos SET status = 'approved' WHERE id = ?` : 'DELETE FROM photos WHERE id = ?')
+      .bind(id)
+      .run()
+  } else fail(400, 'Tipo inválido.')
+  return json({ ok: true })
+}
+
+// ---------- Rotas ----------
+
+async function api(req: Request, env: Env, url: URL): Promise<Response> {
+  const path = url.pathname.slice('/api'.length)
+  const method = req.method
+  if (method !== 'GET' && method !== 'HEAD') {
+    // Só o próprio site pode fazer alterações em nome de quem está logado.
+    const origin = req.headers.get('Origin')
+    if (origin && origin !== url.origin) fail(403, 'Origem não permitida.')
+  }
+  await ensureSchema(env.DB)
+
+  if (method === 'GET' && path === '/auth/google') return googleStart(url, env)
+  if (method === 'GET' && path === '/auth/google/callback') return googleCallback(req, url, env)
+  if (method === 'POST' && path === '/auth/register') return register(req, env)
+  if (method === 'POST' && path === '/auth/login') return login(req, env)
+  if (method === 'POST' && path === '/auth/logout') return logout(req, env)
+
+  const me = await currentUser(req, env)
+  if (method === 'GET' && path === '/me')
+    return json({ user: me && publicUser(me), google: googleOn(env), rules, pending: me?.admin ? await pendingCount(env) : 0 })
+  if (method === 'GET' && path === '/places') return listPlaces(env, me)
+  const photoId = path.match(/^\/photos\/(f-[0-9a-f]{16})$/)?.[1]
+  if (method === 'GET' && photoId) return servePhoto(env, photoId, me)
+
+  // Daqui para baixo, só com conta.
+  const user = me ?? fail(401, 'Entre na sua conta para continuar.')
+  if (method === 'POST' && path === '/places') return createPlace(req, env, user)
+  if (method === 'POST' && path === '/photos') return addPhotos(req, env, user)
+  const placeId = path.match(/^\/places\/(c-[0-9a-f]{16})$/)?.[1]
+  if (method === 'DELETE' && placeId) return removePlace(env, placeId, user)
+  if (method === 'DELETE' && photoId) return removePhoto(env, photoId, user)
+
+  if (path.startsWith('/admin/')) {
+    if (!user.admin) fail(403, 'Só administradores.')
+    if (method === 'GET' && path === '/admin/pending') return pending(env, user)
+    if (method === 'POST' && path === '/admin/review') return review(req, env)
+  }
+  return fail(404, 'Não encontrado.')
+}
+
+export default {
+  async fetch(req: Request, env: Env): Promise<Response> {
+    const url = new URL(req.url)
+    if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req)
+    try {
+      return await api(req, env, url)
+    } catch (e) {
+      if (e instanceof HttpError) return json({ error: e.message }, e.status)
+      console.error(e)
+      return json({ error: 'Algo deu errado no servidor. Tente de novo em instantes.' }, 500)
+    }
+  },
+} satisfies ExportedHandler<Env>

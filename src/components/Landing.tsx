@@ -184,8 +184,8 @@ export default function Landing({ total, cities, onPickCity }: Props) {
             <div>
               <h2>Conhece um lugar que não está no mapa?</h2>
               <p>
-                Adicione com foto, endereço e o que tem lá. O app está no começo: por enquanto, o que você
-                adiciona fica salvo só no seu aparelho.
+                Crie sua conta e adicione com foto, endereço e o que tem lá. Depois de uma conferência
+                rápida, o local aparece no mapa para todo mundo.
               </p>
             </div>
             <a className="btn btn-primary big" href="#/novo">

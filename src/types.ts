@@ -95,6 +95,15 @@ export interface Place {
   // Vista da rua de um local importado e a data da última busca por ela.
   streetPhoto?: StreetPhoto
   streetCheckedAt?: number
+  // Local do banco compartilhado (enviado por alguém com conta), e não só deste aparelho.
+  shared?: boolean
+  // Situação do envio: 'pending' só quem enviou vê, até a aprovação.
+  status?: 'pending' | 'approved' | 'rejected'
+  // Enviado pela pessoa que está logada neste aparelho.
+  mine?: boolean
+  author?: string
+  // Fotos desta pessoa neste local que ainda esperam aprovação.
+  pendingPhotos?: number
 }
 
 export const NO_CITY = 'Cidade não identificada'

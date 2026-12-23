@@ -2,8 +2,10 @@ import L from 'leaflet'
 import { useEffect, useRef, useState } from 'react'
 import { geocode, locate, reverseGeocode, type LatLng } from '../geo'
 import { compressPhoto } from '../photo'
-import { addPlace, newId } from '../store'
+import { createPlace, useSession } from '../api'
+import { loadShared } from '../store'
 import { CONDITIONS, EQUIPMENT, PLACE_TYPES, type Feature, type PlaceType } from '../types'
+import { AuthForm } from './Account'
 import { Icon, Pin } from './Icons'
 import { createBaseMap, lastView } from './MapView'
 import { usePhotoInputs } from './PhotoInputs'
@@ -24,7 +26,31 @@ const Step = ({ n, title, hint }: { n: number; title: string; hint?: string }) =
   </div>
 )
 
-export default function AddPlace({ onClose, onCreated, toast }: Props) {
+// Só quem tem conta adiciona locais, para o envio ir ao banco compartilhado.
+export default function AddPlace(props: Props) {
+  const { ready, user } = useSession()
+  if (user) return <AddPlaceForm {...props} />
+  return (
+    <div className="page">
+      <div className="topbar">
+        <button type="button" className="icon-btn" aria-label="Fechar" onClick={props.onClose}>
+          <Icon name="close" />
+        </button>
+        <h1 className="h-small">Adicionar local</h1>
+      </div>
+      <div className="page-body">
+        {ready ? (
+          <AuthForm intro="Para adicionar um local, entre ou crie sua conta. É grátis e leva um minuto. Assim o local aparece para todo mundo, e não só no seu aparelho." />
+        ) : (
+          <p className="muted">Carregando…</p>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function AddPlaceForm({ onClose, onCreated, toast }: Props) {
+  const { rules, user } = useSession()
   const mapEl = useRef<HTMLDivElement>(null)
   const map = useRef<L.Map | null>(null)
   const pos = useRef<LatLng>(lastView.center)
@@ -91,7 +117,8 @@ export default function AddPlace({ onClose, onCreated, toast }: Props) {
     if (!files?.length) return
     try {
       const next = await Promise.all([...files].map((f) => compressPhoto(f)))
-      setPhotos((p) => [...p, ...next])
+      if (photos.length + next.length > rules.maxPhotosPerUpload) toast(`São no máximo ${rules.maxPhotosPerUpload} fotos por local.`)
+      setPhotos((p) => [...p, ...next].slice(0, rules.maxPhotosPerUpload))
     } catch {
       toast('Não foi possível ler a foto.')
     }
@@ -114,14 +141,16 @@ export default function AddPlace({ onClose, onCreated, toast }: Props) {
       document.getElementById('address')?.focus()
       return
     }
+    if (rules.requirePhoto && photos.length === 0) {
+      toast('Adicione pelo menos uma foto do local.')
+      document.getElementById('photos')?.scrollIntoView({ block: 'center' })
+      return
+    }
     setSaving(true)
-    const now = Date.now()
-    const id = newId()
     // Cidade e bairro vêm da posição confirmada no mapa. Se a consulta falhar, é preenchida depois.
     const info = await reverseGeocode(pos.current).catch(() => null)
     try {
-      await addPlace({
-        id,
+      const { id, status } = await createPlace({
         name: name.trim(),
         address: address.trim(),
         city: info?.city ?? undefined,
@@ -133,18 +162,14 @@ export default function AddPlace({ onClose, onCreated, toast }: Props) {
         features,
         notes: notes.trim(),
         photos,
-        createdAt: now,
-        confirmedAt: now,
-        confirmations: 1,
-        reports: [],
-        source: 'user',
       })
+      await loadShared()
       lastView.center = pos.current
-      toast('Local publicado.')
+      toast(status === 'approved' ? 'Local publicado.' : 'Local enviado. Ele aparece para todos depois da aprovação.')
       onCreated(id)
-    } catch {
+    } catch (err) {
       setSaving(false)
-      toast('Não foi possível salvar. O armazenamento do aparelho pode estar cheio.')
+      toast((err as Error).message)
     }
   }
 
@@ -219,8 +244,16 @@ export default function AddPlace({ onClose, onCreated, toast }: Props) {
           </p>
         </section>
 
-        <section className="card">
-          <Step n={3} title="Fotos" hint="Opcional, mas ajuda muito quem vai ao local pela primeira vez." />
+        <section className="card" id="photos">
+          <Step
+            n={3}
+            title="Fotos"
+            hint={
+              rules.requirePhoto
+                ? 'Pelo menos uma foto atual do local, mostrando os equipamentos.'
+                : 'Opcional, mas ajuda muito quem vai ao local pela primeira vez.'
+            }
+          />
           <div className="photo-grid">
             {photos.map((src, i) => (
               <div key={i} className="thumb">
@@ -283,7 +316,7 @@ export default function AddPlace({ onClose, onCreated, toast }: Props) {
       </div>
       <div className="submit-bar">
         <button className="btn btn-primary big" disabled={saving}>
-          {saving ? 'Publicando…' : 'Publicar local'}
+          {saving ? 'Enviando…' : rules.requireApproval && !user?.admin ? 'Enviar local' : 'Publicar local'}
         </button>
       </div>
     </form>

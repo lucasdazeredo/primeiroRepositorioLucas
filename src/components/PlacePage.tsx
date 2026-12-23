@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
+import { createPlace, deleteSharedPhoto, deleteSharedPlace, isSharedPhoto, sharedPhotoId, uploadPhotos, useSession } from '../api'
 import { directionsUrl, distanceKm, formatDistance, timeAgo, type LatLng } from '../geo'
 import { compressPhoto } from '../photo'
-import { newId, removePlace, updatePlace } from '../store'
+import { sharedKey } from '../shared'
+import { loadShared, newId, removePlace, updatePlace } from '../store'
 import { ensureStreetPhoto, refreshStreetPhoto, streetPhotoLink, streetPhotoYear } from '../streetView'
 import { CONDITIONS, EQUIPMENT, typeLabel, type Place } from '../types'
 import { Icon, Logo } from './Icons'
@@ -17,6 +19,11 @@ interface Props {
 
 export default function PlacePage({ place, userPos, onBack, toast }: Props) {
   const [report, setReport] = useState('')
+  const [sending, setSending] = useState(false)
+  const { user, rules } = useSession()
+  // Local que existe só neste aparelho: cadastrado antes de o app ter banco compartilhado.
+  const localOnly = place.source === 'user' && !place.shared
+  const needsReview = rules.requireApproval && !user?.admin
   useEffect(() => ensureStreetPhoto(place.id), [place.id])
   const equipment = EQUIPMENT.filter((e) => place.features.includes(e.key))
   const conditions = CONDITIONS.filter((c) => place.features.includes(c.key))
@@ -33,15 +40,81 @@ export default function PlacePage({ place, userPos, onBack, toast }: Props) {
   const addPhotos = async (files: FileList | null) => {
     if (!files?.length) return
     try {
-      const photos = await Promise.all([...files].map((f) => compressPhoto(f)))
-      await updatePlace(place.id, (p) => ({ ...p, photos: [...p.photos, ...photos] }))
-      toast(photos.length > 1 ? 'Fotos adicionadas.' : 'Foto adicionada.')
-    } catch {
-      toast('Não foi possível salvar a foto.')
+      const photos = (await Promise.all([...files].map((f) => compressPhoto(f)))).slice(0, rules.maxPhotosPerUpload)
+      if (localOnly) {
+        await updatePlace(place.id, (p) => ({ ...p, photos: [...p.photos, ...photos] }))
+        toast(photos.length > 1 ? 'Fotos adicionadas.' : 'Foto adicionada.')
+        return
+      }
+      setSending(true)
+      const { status } = await uploadPhotos(sharedKey(place), photos)
+      await loadShared()
+      toast(
+        status === 'approved'
+          ? photos.length > 1 ? 'Fotos publicadas.' : 'Foto publicada.'
+          : `${photos.length > 1 ? 'Fotos enviadas. Elas aparecem' : 'Foto enviada. Ela aparece'} para todos depois da aprovação.`,
+      )
+    } catch (e) {
+      toast(e instanceof Error && e.message ? e.message : 'Não foi possível enviar a foto.')
+    } finally {
+      setSending(false)
     }
   }
 
   const photoInputs = usePhotoInputs(addPhotos)
+  // As fotos vão para o banco compartilhado, então é preciso ter conta antes de escolher a foto.
+  const withAccount = (open: () => void) => () => {
+    if (localOnly || user) return open()
+    toast('Entre na sua conta para enviar fotos.')
+    window.location.hash = '/conta'
+  }
+
+  // Envia para o banco compartilhado um local que estava só neste aparelho.
+  const share = async () => {
+    if (!user) {
+      toast('Entre na sua conta para enviar o local.')
+      window.location.hash = '/conta'
+      return
+    }
+    const photos = place.photos.filter((src) => src.startsWith('data:image/jpeg')).slice(0, rules.maxPhotosPerUpload)
+    if (rules.requirePhoto && photos.length === 0) return toast('Adicione uma foto do local antes de enviar.')
+    setSending(true)
+    try {
+      const { id, status } = await createPlace({
+        name: place.name,
+        address: place.address || place.name,
+        city: place.city,
+        neighborhood: place.neighborhood,
+        state: place.state,
+        type: place.type,
+        lat: place.lat,
+        lng: place.lng,
+        features: place.features,
+        notes: place.notes,
+        photos,
+      })
+      await loadShared()
+      await removePlace(place.id)
+      toast(status === 'approved' ? 'Local publicado para todos.' : 'Local enviado. Ele aparece para todos depois da aprovação.')
+      window.location.replace(`#/local/${id}`)
+    } catch (e) {
+      toast((e as Error).message)
+      setSending(false)
+    }
+  }
+
+  const removePhoto = async (src: string) => {
+    if (!window.confirm('Remover esta foto?')) return
+    try {
+      await deleteSharedPhoto(sharedPhotoId(src))
+      await loadShared()
+      toast('Foto removida.')
+    } catch (e) {
+      toast((e as Error).message)
+    }
+  }
+  // Quem enviou pode remover as próprias fotos pendentes pela conta; aqui, só o administrador.
+  const removable = user?.admin ? place.photos.filter(isSharedPhoto) : []
 
   const sendReport = (e: React.FormEvent) => {
     e.preventDefault()
@@ -55,10 +128,18 @@ export default function PlacePage({ place, userPos, onBack, toast }: Props) {
     toast('Relato publicado.')
   }
 
-  const remove = () => {
-    if (window.confirm(`Excluir "${place.name}"?`)) {
-      removePlace(place.id)
+  const canRemove = !place.shared || place.mine || user?.admin
+  const remove = async () => {
+    if (!window.confirm(`Excluir "${place.name}"?${place.shared ? ' Ele sai do mapa de todo mundo.' : ''}`)) return
+    try {
+      if (place.shared) {
+        await deleteSharedPlace(place.id)
+        await loadShared()
+      }
+      await removePlace(place.id)
       onBack()
+    } catch (e) {
+      toast((e as Error).message)
     }
   }
 
@@ -113,6 +194,12 @@ export default function PlacePage({ place, userPos, onBack, toast }: Props) {
 
       <div className="page-body">
         <header className="stack-8">
+          {place.status === 'pending' && (
+            <p className="notice">
+              <Icon name="alert" size={18} />
+              <span>Aguardando aprovação. Por enquanto só você vê este local; ele entra no mapa de todos depois da conferência.</span>
+            </p>
+          )}
           <span className="badge">{typeLabel(place.type)}</span>
           <h1>{place.name}</h1>
           {(place.address || where) && (
@@ -129,6 +216,7 @@ export default function PlacePage({ place, userPos, onBack, toast }: Props) {
             {place.confirmations > 1 && <span className="muted">{place.confirmations} confirmações</span>}
             {userPos && <span className="muted">a {formatDistance(distanceKm(userPos, place))} de você</span>}
           </p>
+          {place.author && <p className="small muted">Adicionado por {place.author}</p>}
         </header>
 
         <div className="stack-8">
@@ -140,20 +228,62 @@ export default function PlacePage({ place, userPos, onBack, toast }: Props) {
           </button>
         </div>
 
+        {localOnly && (
+          <section className="card">
+            <h2>Este local está só neste aparelho</h2>
+            <p className="small muted">
+              Ele foi cadastrado antes de o app ter contas. Envie para o mapa de todo mundo
+              {rules.requirePhoto && place.photos.length === 0 ? ' (antes, adicione uma foto abaixo)' : ''}.
+            </p>
+            <button className="btn btn-primary" onClick={share} disabled={sending}>
+              {sending ? 'Enviando…' : 'Enviar para todos'}
+            </button>
+          </section>
+        )}
+
         <section className="card">
           <h2>Fotos</h2>
           <p className="small muted">
             {place.photos.length ? 'Tem uma foto mais recente? Adicione aqui.' : 'Seja a primeira pessoa a mostrar como é o local.'}
           </p>
           <div className="grid-2">
-            <button className="btn btn-soft" onClick={photoInputs.openCamera}>
+            <button className="btn btn-soft" onClick={withAccount(photoInputs.openCamera)} disabled={sending}>
               <Icon name="camera" size={18} /> Tirar foto
             </button>
-            <button className="btn btn-soft" onClick={photoInputs.openGallery}>
+            <button className="btn btn-soft" onClick={withAccount(photoInputs.openGallery)} disabled={sending}>
               <Icon name="image" size={18} /> Galeria
             </button>
           </div>
           {photoInputs.inputs}
+          {sending && !localOnly && <p className="small muted">Enviando…</p>}
+          {!localOnly && !user && <p className="small muted">É preciso entrar na sua conta para enviar fotos.</p>}
+          {!localOnly && user && needsReview && !place.pendingPhotos && place.status !== 'pending' && (
+            <p className="small muted">A foto aparece para todos depois de uma conferência rápida.</p>
+          )}
+          {place.pendingPhotos ? (
+            <p className="notice">
+              <Icon name="alert" size={18} />
+              <span>
+                {place.pendingPhotos === 1 ? 'Sua foto aguarda' : `Suas ${place.pendingPhotos} fotos aguardam`} aprovação. Por
+                enquanto só você vê.
+              </span>
+            </p>
+          ) : null}
+          {removable.length > 0 && (
+            <>
+              <p className="small muted">Administrador: toque no X para remover uma foto enviada.</p>
+              <div className="photo-grid">
+                {removable.map((src) => (
+                  <div key={src} className="thumb">
+                    <img src={src} alt="" />
+                    <button type="button" aria-label="Remover foto" onClick={() => removePhoto(src)}>
+                      <Icon name="close" size={14} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
         </section>
 
         <section className="card">
@@ -224,9 +354,11 @@ export default function PlacePage({ place, userPos, onBack, toast }: Props) {
           )}
         </section>
 
-        <button className="link-danger" onClick={remove}>
-          Excluir este local
-        </button>
+        {canRemove && (
+          <button className="link-danger" onClick={remove}>
+            Excluir este local
+          </button>
+        )}
       </div>
     </div>
   )

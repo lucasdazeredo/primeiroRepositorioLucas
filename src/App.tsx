@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useSession } from './api'
+import Account from './components/Account'
 import AddPlace from './components/AddPlace'
 import Landing from './components/Landing'
 import Filters from './components/Filters'
@@ -18,6 +20,7 @@ type Route =
   | { name: 'list' }
   | { name: 'feed' }
   | { name: 'new' }
+  | { name: 'account' }
   | { name: 'place'; id: string }
 
 function parseRoute(hash: string): Route {
@@ -26,6 +29,7 @@ function parseRoute(hash: string): Route {
   if (h === 'lista') return { name: 'list' }
   if (h === 'novidades') return { name: 'feed' }
   if (h === 'novo') return { name: 'new' }
+  if (h.startsWith('conta')) return { name: 'account' }
   if (h.startsWith('local/')) return { name: 'place', id: h.slice(6) }
   if (h === '') return { name: 'home' }
   return { name: 'map' }
@@ -38,6 +42,7 @@ const go = (hash: string) => {
 export default function App() {
   const places = usePlaces()
   const loaded = useLoaded()
+  const session = useSession()
   const [route, setRoute] = useState<Route>(() => parseRoute(window.location.hash))
   const [filters, setFilters] = useState<Feature[]>([])
   const [city, setCity] = useState('')
@@ -60,7 +65,7 @@ export default function App() {
 
   const routePlaceName = route.name === 'place' ? places.find((p) => p.id === route.id)?.name : undefined
   useEffect(() => {
-    const section = { home: '', map: 'Mapa', list: 'Locais', feed: 'Novidades', new: 'Adicionar local', place: routePlaceName ?? '' }[route.name]
+    const section = { home: '', map: 'Mapa', list: 'Locais', feed: 'Novidades', new: 'Adicionar local', account: 'Conta', place: routePlaceName ?? '' }[route.name]
     document.title = section ? `${section} · Onde Tem Barra` : 'Onde Tem Barra: o mapa de quem treina na rua'
   }, [route.name, routePlaceName])
 
@@ -322,6 +327,7 @@ export default function App() {
         />
       )}
       {route.name === 'feed' && <FeedPage places={places} />}
+      {route.name === 'account' && <Account toast={toast} />}
 
       <nav className="tabbar">
         <a href="#/mapa" aria-current={route.name === 'map' ? 'page' : undefined}>
@@ -335,6 +341,11 @@ export default function App() {
         <a href="#/novidades" aria-current={route.name === 'feed' ? 'page' : undefined}>
           <Icon name="bell" />
           Novidades
+        </a>
+        <a href="#/conta" aria-current={route.name === 'account' ? 'page' : undefined}>
+          <Icon name="user" />
+          {session.user ? 'Conta' : 'Entrar'}
+          {session.pending > 0 && <span className="tab-badge" aria-label={`${session.pending} envios aguardando aprovação`}>{session.pending}</span>}
         </a>
       </nav>
       <Toast msg={toastMsg} />
