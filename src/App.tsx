@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import AddPlace from './components/AddPlace'
-import InfoPages, { INFO_PAGES, type InfoPage } from './components/InfoPages'
 import Landing from './components/Landing'
 import Filters from './components/Filters'
 import { Icon, Logo, type IconName } from './components/Icons'
@@ -20,7 +19,6 @@ type Route =
   | { name: 'feed' }
   | { name: 'new' }
   | { name: 'place'; id: string }
-  | { name: 'info'; page: InfoPage }
 
 function parseRoute(hash: string): Route {
   const h = hash.replace(/^#\/?/, '')
@@ -30,8 +28,6 @@ function parseRoute(hash: string): Route {
   if (h === 'novo') return { name: 'new' }
   if (h.startsWith('local/')) return { name: 'place', id: h.slice(6) }
   if (h === '') return { name: 'home' }
-  const info = INFO_PAGES.find((p) => p.path === h)
-  if (info) return { name: 'info', page: info.page }
   return { name: 'map' }
 }
 
@@ -63,11 +59,10 @@ export default function App() {
   }, [])
 
   const routePlaceName = route.name === 'place' ? places.find((p) => p.id === route.id)?.name : undefined
-  const routeInfoLabel = route.name === 'info' ? INFO_PAGES.find((p) => p.page === route.page)?.label : undefined
   useEffect(() => {
-    const section = { home: '', map: 'Mapa', list: 'Locais', feed: 'Novidades', new: 'Adicionar local', place: routePlaceName ?? '', info: routeInfoLabel ?? '' }[route.name]
+    const section = { home: '', map: 'Mapa', list: 'Locais', feed: 'Novidades', new: 'Adicionar local', place: routePlaceName ?? '' }[route.name]
     document.title = section ? `${section} · Onde Tem Barra` : 'Onde Tem Barra: o mapa de quem treina na rua'
-  }, [route.name, routePlaceName, routeInfoLabel])
+  }, [route.name, routePlaceName])
 
   const toast = useCallback((msg: string) => {
     setToastMsg(msg)
@@ -187,10 +182,6 @@ export default function App() {
 
   if (route.name === 'home') {
     return <Landing total={places.length} cities={cities} onPickCity={pickCityFromHome} />
-  }
-
-  if (route.name === 'info') {
-    return <InfoPages page={route.page} />
   }
 
   if (route.name === 'new') {
