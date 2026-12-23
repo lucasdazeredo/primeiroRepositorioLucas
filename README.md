@@ -11,9 +11,9 @@ Este repositório contém o protótipo funcional do app, um web app instalável 
 - Página do local: fotos, equipamentos, botão "Como chegar", confirmação de que o local ainda existe e relatos de mudanças ou problemas.
 - Lista de locais, ordenada por distância quando a localização está ativa.
 - Novidades: locais novos, confirmações e relatos.
-- O app já abre com os locais do Brasil carregados: a lista de academias ao ar livre e pontos de calistenia do OpenStreetMap vem pronta com o app, com nome, cidade e bairro, sem precisar buscar nada.
+- O app já abre com os principais locais do Brasil carregados: as academias ao ar livre e os pontos de calistenia do OpenStreetMap que ficam em praças, parques e praias com foto na Wikipédia. A lista vem pronta com o app, com nome, cidade e bairro, sem precisar buscar nada.
 - Busca de locais novos do OpenStreetMap na área visível do mapa, para o que foi mapeado depois que a lista foi montada. Cada local do OpenStreetMap recebe o nome da praça ou do parque onde fica; quando não há praça nem parque identificável, o nome é o tipo do local seguido da rua.
-- Vista da rua nos locais importados que ainda não têm foto, pelas fotos abertas do Mapillary, sempre com crédito e com a marca "Vista da rua".
+- Foto do lugar (praça, parque ou praia) nos locais da lista que ninguém fotografou ainda: a imagem que a Wikipédia usa para ele, do Wikimedia Commons, sempre com a marca "Foto do lugar", o autor e a licença.
 
 ## Limitação importante do protótipo
 
@@ -40,13 +40,16 @@ Cada commit na branch `main` dispara uma publicação nova. Para conferir se ela
 
 ### Lista de locais que vem com o app
 
-A lista fica em `src/data/locais-brasil.json` e é publicada junto com o app. Para atualizá-la com o que mudou no OpenStreetMap, rode `node scripts/atualizar-locais.mjs` (Node 22.18 ou mais recente) e envie o arquivo gerado. A primeira execução leva cerca de duas horas, porque o serviço gratuito de endereços aceita uma consulta por segundo. Os dados são do OpenStreetMap (licença ODbL), com o crédito exibido no mapa.
+A lista é montada em duas etapas:
+
+1. `node scripts/atualizar-locais.mjs` busca todos os locais do Brasil no OpenStreetMap e grava a lista completa em `scripts/dados/locais-todos.json` (cerca de 4.500 locais; esse arquivo não vai para o app). A primeira execução leva cerca de duas horas, porque o serviço gratuito de endereços aceita uma consulta por segundo.
+2. `node scripts/atualizar-fotos.mjs` procura a foto de cada local e grava `src/data/locais-brasil.json`, que é publicado junto com o app, só com os locais que têm foto. Para publicar todos os locais, com foto onde houver, rode `node scripts/atualizar-fotos.mjs --todos`.
+
+Os dois pedem Node 22.18 ou mais recente. Os dados dos locais são do OpenStreetMap (licença ODbL), com o crédito exibido no mapa.
+
+Uma foto só entra quando é do mesmo lugar: a praça, o parque ou a praia que dá nome ao local precisa estar ligada a um item do Wikidata com imagem, pelo OpenStreetMap ou por ter o mesmo nome a até 1,5 km. As imagens são do Wikimedia Commons, têm licença livre e aparecem com o autor e a licença, consultados no próprio Commons.
 
 Quem já tem locais no aparelho não perde nada: um local importado antes continua com as fotos, confirmações e relatos dele e não aparece duas vezes. Um local da lista só passa a ser gravado no aparelho quando a pessoa mexe nele.
-
-### Vista da rua (Mapillary)
-
-Para ligar a vista da rua, crie uma conta gratuita em mapillary.com, registre um aplicativo em mapillary.com/dashboard/developers e copie o "Client Token". No painel do Cloudflare, nas variáveis de build do projeto, crie `VITE_MAPILLARY_TOKEN` com esse valor e publique de novo. Sem a variável, o app funciona igual e só não busca a vista da rua. Para testar no computador, coloque a mesma variável em um arquivo `.env.local` (que não vai para o repositório).
 
 ## Estrutura
 
@@ -54,7 +57,7 @@ Para ligar a vista da rua, crie uma conta gratuita em mapillary.com, registre um
 - `src/components/`: mapa, filtros, página do local e formulário de cadastro.
 - `src/store.ts`: armazenamento dos locais.
 - `src/baseList.ts` e `src/baseMerge.ts`: a lista de locais que vem com o app e como ela convive com os locais do aparelho.
-- `scripts/atualizar-locais.mjs`: monta essa lista a partir do OpenStreetMap.
+- `scripts/atualizar-locais.mjs` e `scripts/atualizar-fotos.mjs`: montam essa lista a partir do OpenStreetMap e escolhem as fotos.
 - `src/osm.ts`: importação do OpenStreetMap.
-- `src/streetView.ts`: vista da rua dos locais importados (Mapillary).
+- `src/wikiPhoto.ts`: foto do lugar (Wikipédia / Wikimedia Commons) e o crédito dela.
 - `src/types.ts`: tipos de local, equipamentos e condições.

@@ -2,7 +2,7 @@
 // OpenStreetMap por scripts/atualizar-locais.mjs e já traz nome, cidade e bairro, para
 // que ninguém precise buscar os locais nem esperar consultas a serviços externos.
 // Este arquivo não depende do navegador nem do armazenamento: o script também o usa.
-import type { Feature, Place, PlaceType } from './types'
+import type { Feature, Place, PlaceType, WikiPhoto } from './types'
 
 // Formato compacto do arquivo src/data/locais-brasil.json.
 export interface BaseFile {
@@ -12,6 +12,11 @@ export interface BaseFile {
   // [osmId curto, latitude, longitude, nome, origem do nome, tipo, recursos, cidade, bairro, rua,
   //  e, quando há, os outros itens do OpenStreetMap que são o mesmo lugar]
   places: [string, number, number, string, number, number, number, number, number, string, string[]?][]
+  // Fotos do Wikimedia Commons: [arquivo, pasta, nome do lugar fotografado, item do Wikidata].
+  // Elas são acrescentadas por scripts/atualizar-fotos.mjs.
+  photos?: [string, string, string, string][]
+  // osmId curto do local -> posição da foto em "photos"
+  photoOf?: Record<string, number>
 }
 
 export const BASE_NAME_FROM = ['osm', 'area', 'street', 'generic'] as const
@@ -43,6 +48,8 @@ export function decodeBase(file: BaseFile): Place[] {
     const osmId = fullOsmId(short)
     const [city, state] = cityIdx >= 0 ? file.cities[cityIdx] : [undefined, undefined]
     const neighborhood = hoodIdx >= 0 ? file.hoods[hoodIdx] : undefined
+    const photo = file.photos?.[file.photoOf?.[short] ?? -1]
+    const wikiPhoto: WikiPhoto | undefined = photo && { file: photo[0], dir: photo[1], title: photo[2], qid: photo[3] }
     return {
       id: baseId(osmId),
       name,
@@ -64,6 +71,7 @@ export function decodeBase(file: BaseFile): Place[] {
       source: 'osm',
       osmId,
       ...(also ? { alsoOsmIds: also.map(fullOsmId) } : null),
+      ...(wikiPhoto ? { wikiPhoto } : null),
     }
   })
 }

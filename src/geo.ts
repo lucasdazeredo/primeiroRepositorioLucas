@@ -3,9 +3,9 @@ export interface LatLng {
   lng: number
 }
 
-// Centro de Piracicaba, SP: ponto de partida do piloto.
-export const DEFAULT_CENTER: LatLng = { lat: -22.7253, lng: -47.6492 }
-export const DEFAULT_ZOOM = 13
+// O mapa abre mostrando o Brasil inteiro: os locais da lista ficam espalhados pelo país.
+export const DEFAULT_CENTER: LatLng = { lat: -15.5, lng: -50 }
+export const DEFAULT_ZOOM = 4
 
 export function distanceKm(a: LatLng, b: LatLng) {
   const R = 6371

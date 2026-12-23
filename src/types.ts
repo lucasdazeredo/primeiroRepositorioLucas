@@ -54,16 +54,14 @@ export interface Report {
   createdAt: number
 }
 
-// Foto tirada da rua, perto do local (Mapillary, licença CC BY-SA). Não é foto enviada
-// por quem usa o app e pode não mostrar os aparelhos.
-export interface StreetPhoto {
-  id: string
-  url: string
-  thumb: string
-  author: string
-  capturedAt: number | null
-  distance: number // metros entre a câmera e o local
-  fetchedAt: number
+// Foto do lugar onde o local fica (praça, parque ou praia), do Wikimedia Commons: a imagem
+// que a Wikipédia usa para ele. Não é foto enviada por quem usa o app e pode não mostrar
+// os aparelhos.
+export interface WikiPhoto {
+  file: string // nome do arquivo no Wikimedia Commons
+  dir: string // pasta do arquivo no Commons (início do MD5 do nome)
+  title: string // nome do lugar fotografado
+  qid: string // item do Wikidata do lugar
 }
 
 export interface Place {
@@ -92,9 +90,7 @@ export interface Place {
   // da praça ou parque onde ele fica ('area'), da rua ou bairro ('street'), ou ainda
   // sem nada além do tipo ('generic'). Sem valor: ainda não foi verificado.
   nameFrom?: 'osm' | 'area' | 'street' | 'generic'
-  // Vista da rua de um local importado e a data da última busca por ela.
-  streetPhoto?: StreetPhoto
-  streetCheckedAt?: number
+  wikiPhoto?: WikiPhoto
 }
 
 export const NO_CITY = 'Cidade não identificada'

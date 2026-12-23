@@ -1,5 +1,6 @@
-// Monta src/data/locais-brasil.json: a lista de academias ao ar livre e pontos de
-// calistenia do Brasil que vem com o app, já com nome, cidade e bairro.
+// Monta scripts/dados/locais-todos.json: a lista completa de academias ao ar livre e pontos
+// de calistenia do Brasil, já com nome, cidade e bairro. Depois dela, rode
+// scripts/atualizar-fotos.mjs, que escolhe as fotos e grava a lista que vem com o app.
 //
 // Uso (Node 22.18 ou mais recente):  node scripts/atualizar-locais.mjs
 //
@@ -19,7 +20,7 @@ import { areaNameFor, areaRank, contains, fallbackName, isGenericName } from '..
 import { typeLabel } from '../src/types.ts'
 
 const CACHE = process.env.CACHE ?? new URL('./.cache', import.meta.url).pathname
-const OUT = new URL('../src/data/locais-brasil.json', import.meta.url).pathname
+const OUT = new URL('./dados/locais-todos.json', import.meta.url).pathname
 const QLEVER = 'https://qlever.dev/api/osm-planet'
 const NOMINATIM = 'https://nominatim.openstreetmap.org/reverse'
 const USER_AGENT = 'seed-builder/1.0'

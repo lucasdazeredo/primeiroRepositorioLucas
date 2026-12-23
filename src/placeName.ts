@@ -31,7 +31,7 @@ export interface NamedArea {
 // está mapeado logo ao lado, e não dentro do contorno.
 export const NEAR_METERS = 40
 
-const plain = (s: string) =>
+export const plainName = (s: string) =>
   s
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -80,10 +80,10 @@ const GENERIC = new Set(
     'gym',
     'street workout',
     'workout',
-  ].map(plain),
+  ].map(plainName),
 )
 
-export const isGenericName = (name: string | undefined | null) => !name || !plain(name) || GENERIC.has(plain(name))
+export const isGenericName = (name: string | undefined | null) => !name || !plainName(name) || GENERIC.has(plainName(name))
 
 const AREA_LEISURE: Record<string, number> = {
   park: 0,

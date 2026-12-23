@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { directionsUrl, distanceKm, formatDistance, timeAgo, type LatLng } from '../geo'
 import { compressPhoto } from '../photo'
 import { newId, removePlace, updatePlace } from '../store'
-import { ensureStreetPhoto, refreshStreetPhoto, streetPhotoLink, streetPhotoYear } from '../streetView'
+import { onWikiPhotoError, wikiPhotoCredit, wikiPhotoPage, wikiPhotoUrl, type WikiCredit } from '../wikiPhoto'
 import { CONDITIONS, EQUIPMENT, typeLabel, type Place } from '../types'
 import { Icon, Logo } from './Icons'
 import { usePhotoInputs } from './PhotoInputs'
@@ -17,7 +17,18 @@ interface Props {
 
 export default function PlacePage({ place, userPos, onBack, toast }: Props) {
   const [report, setReport] = useState('')
-  useEffect(() => ensureStreetPhoto(place.id), [place.id])
+  // A foto da Wikipédia só aparece enquanto ninguém enviou foto do local.
+  const wiki = place.photos.length === 0 ? place.wikiPhoto : undefined
+  const [credit, setCredit] = useState<{ file: string; value: WikiCredit } | null>(null)
+  useEffect(() => {
+    if (!wiki) return
+    let active = true
+    wikiPhotoCredit(wiki).then((value) => active && value && setCredit({ file: wiki.file, value }))
+    return () => {
+      active = false
+    }
+  }, [wiki])
+  const wikiCredit = wiki && credit?.file === wiki.file ? credit.value : null
   const equipment = EQUIPMENT.filter((e) => place.features.includes(e.key))
   const conditions = CONDITIONS.filter((c) => place.features.includes(c.key))
 
@@ -63,27 +74,20 @@ export default function PlacePage({ place, userPos, onBack, toast }: Props) {
   }
 
   const where = whereText(place)
-  // A vista da rua só aparece enquanto ninguém enviou foto do local.
-  const street = place.photos.length === 0 ? place.streetPhoto : undefined
-  const streetYear = street && streetPhotoYear(street)
 
   return (
     <div className="page">
-      <div className={`gallery-wrap${place.photos.length || street ? '' : ' gallery-wrap-empty'}`}>
+      <div className={`gallery-wrap${place.photos.length || wiki ? '' : ' gallery-wrap-empty'}`}>
         {place.photos.length > 0 ? (
           <div className="gallery">
             {place.photos.map((src, i) => (
               <img key={i} src={src} alt={`Foto ${i + 1} de ${place.name}`} />
             ))}
           </div>
-        ) : street ? (
+        ) : wiki ? (
           <div className="gallery">
-            <img
-              src={street.url}
-              alt={`Vista da rua perto de ${place.name}`}
-              onError={() => refreshStreetPhoto(place.id)}
-            />
-            <span className="street-tag">Vista da rua{streetYear && <> · {streetYear}</>}</span>
+            <img src={wikiPhotoUrl(wiki, 960)} alt={`Foto de ${wiki.title}`} onError={onWikiPhotoError(wiki, 960)} />
+            <span className="wiki-tag">Foto do lugar · Wikipédia</span>
           </div>
         ) : (
           <div className="gallery-empty">
@@ -97,16 +101,24 @@ export default function PlacePage({ place, userPos, onBack, toast }: Props) {
         {place.photos.length > 1 && <span className="photo-count">{place.photos.length} fotos</span>}
       </div>
 
-      {street && (
-        <p className="street-credit">
-          Foto tirada da rua, a {street.distance} m do local. Pode não mostrar os aparelhos.{' '}
-          <a href={streetPhotoLink(street)} target="_blank" rel="noreferrer">
-            {street.author ? `Foto de ${street.author}` : 'Foto'} no Mapillary
+      {wiki && (
+        <p className="wiki-credit">
+          Foto de {wiki.title}, o lugar onde o local fica. Pode não mostrar os aparelhos.{' '}
+          <a href={wikiPhotoPage(wiki)} target="_blank" rel="noreferrer">
+            {wikiCredit?.author ? `Foto de ${wikiCredit.author}` : 'Autor e licença'} no Wikimedia Commons
           </a>
-          , licença{' '}
-          <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.pt-br" target="_blank" rel="noreferrer">
-            CC BY-SA
-          </a>
+          {wikiCredit?.license && (
+            <>
+              , licença{' '}
+              {wikiCredit.licenseUrl ? (
+                <a href={wikiCredit.licenseUrl} target="_blank" rel="noreferrer">
+                  {wikiCredit.license}
+                </a>
+              ) : (
+                wikiCredit.license
+              )}
+            </>
+          )}
           . Envie uma foto sua para substituir.
         </p>
       )}
