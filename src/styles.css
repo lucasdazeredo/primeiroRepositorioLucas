@@ -320,6 +320,16 @@ textarea { resize: vertical; display: block; }
 .lp-cities span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lp-cities b { font-size: 12.5px; color: var(--folha); background: var(--menta); border-radius: 999px; padding: 3px 9px; }
 .lp-more { display: inline-flex; align-items: center; gap: 4px; margin-top: 20px; font-size: 15px; font-weight: 700; color: var(--folha); }
+.lp-install-btn { background: transparent; color: #fff; border-color: rgba(255, 255, 255, 0.35); }
+.lp-install { align-items: start; }
+.lp-install-1 { grid-template-columns: minmax(0, 560px); }
+.lp-install-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.lp-install .lp-card { background: var(--areia); gap: 14px; }
+.lp-install-steps { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; }
+.lp-install-steps li { display: flex; gap: 12px; align-items: flex-start; }
+.lp-install-steps span { flex-shrink: 0; width: 26px; height: 26px; border-radius: 50%; background: var(--mata); color: #fff; font: 800 13px/26px Archivo, sans-serif; text-align: center; }
+.lp-install-steps p { padding-top: 2px; }
+.lp-install-note { font-size: 14px !important; color: var(--muted) !important; }
 .lp-cta { padding-top: 0; }
 .lp-alt + .lp-cta { padding-top: 64px; }
 .lp-cta-box { display: flex; align-items: center; justify-content: space-between; gap: 28px; background: var(--mata); border-radius: 24px; padding: 36px; }
