@@ -11,7 +11,7 @@ import PlacePage from './components/PlacePage'
 import { directionsUrl, distanceKm, locate, timeAgo, type LatLng } from './geo'
 import { fetchOsmPlaces, fixOsmNames } from './osm'
 import { addPlaces, backfillCities, hasOsmId, useLoaded, usePlaces } from './store'
-import { fillStreetPhotos, refreshStreetPhoto } from './streetView'
+import { onWikiPhotoError, wikiPhotoUrl } from './wikiPhoto'
 import { cityLabel, neighborhoodLabel, type Feature, type Place } from './types'
 
 type Route =
@@ -169,7 +169,7 @@ export default function App() {
       const fresh = found.filter((p) => !hasOsmId(p.osmId!))
       if (fresh.length) {
         await addPlaces(fresh)
-        fixOsmNames().then(backfillCities).then(fillStreetPhotos)
+        fixOsmNames().then(backfillCities)
       }
       toast(
         fresh.length
@@ -472,13 +472,13 @@ function ListPage({
                     <a href={`#/local/${p.id}`} className="place-item">
                       {p.photos[0] ? (
                         <img src={p.photos[0]} alt="" />
-                      ) : p.streetPhoto ? (
+                      ) : p.wikiPhoto ? (
                         <img
-                          src={p.streetPhoto.thumb}
+                          src={wikiPhotoUrl(p.wikiPhoto, 330)}
                           alt=""
-                          title="Vista da rua (Mapillary)"
+                          title={`Foto de ${p.wikiPhoto.title} (Wikimedia Commons)`}
                           loading="lazy"
-                          onError={() => refreshStreetPhoto(p.id)}
+                          onError={onWikiPhotoError(p.wikiPhoto, 330)}
                         />
                       ) : (
                         <span className="thumb-empty">

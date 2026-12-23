@@ -9,7 +9,7 @@ const rank = (p: Place) => (p.nameFrom ? NAME_RANK[p.nameFrom] : 0)
 
 // Um local importado que já estava no aparelho continua sendo o do aparelho, com as fotos,
 // confirmações e relatos dele. Da lista ele só recebe o que ainda falta: cidade e bairro,
-// e o nome, quando o da lista diz melhor onde o local fica. Devolve o mesmo objeto quando
+// o nome, quando o da lista diz melhor onde o local fica, e a foto do lugar. Devolve o mesmo objeto quando
 // não há nada a completar.
 export function completeFromBase(mine: Place, base: Place): Place {
   if (mine.source !== 'osm') return mine
@@ -20,6 +20,7 @@ export function completeFromBase(mine: Place, base: Place): Place {
   const unchecked = mine.nameFrom == null && isGenericName(mine.name)
   if (unchecked || (mine.nameFrom != null && rank(base) > rank(mine)))
     next = { ...next, name: base.name, nameFrom: base.nameFrom }
+  if (base.wikiPhoto && mine.wikiPhoto?.file !== base.wikiPhoto.file) next = { ...next, wikiPhoto: base.wikiPhoto }
   return next
 }
 

@@ -261,11 +261,11 @@ textarea { resize: vertical; display: block; }
 .leaflet-container { font: inherit; }
 .leaflet-control-attribution { font-size: 10px; }
 
-/* Vista da rua (Mapillary) nos locais importados sem foto */
+/* Foto do lugar (Wikipédia / Wikimedia Commons) nos locais sem foto enviada */
 .gallery { position: relative; }
-.street-tag { position: absolute; left: 12px; bottom: 12px; background: rgba(15, 61, 46, 0.85); color: #fff; font-size: 12.5px; font-weight: 600; border-radius: 8px; padding: 4px 9px; }
-.street-credit { margin: 0; padding: 10px 16px 0; font-size: 12.5px; line-height: 1.45; color: var(--muted, #5b6660); }
-.street-credit a { color: inherit; text-decoration: underline; }
+.wiki-tag { position: absolute; left: 12px; bottom: 12px; background: rgba(15, 61, 46, 0.85); color: #fff; font-size: 12.5px; font-weight: 600; border-radius: 8px; padding: 4px 9px; }
+.wiki-credit { margin: 0; padding: 10px 16px 0; font-size: 12.5px; line-height: 1.45; color: var(--muted, #5b6660); }
+.wiki-credit a { color: inherit; text-decoration: underline; }
 
 /* Página de entrada */
 .brand-home { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
