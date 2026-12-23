@@ -2,9 +2,21 @@
 // Roda no mesmo Worker do Cloudflare que entrega o site; os dados ficam no banco D1 (DB).
 // Tudo o que não começa com /api/ é o site, entregue pelos arquivos estáticos.
 import { FEATURES, PLACE_TYPES } from '../src/types'
+import {
+  adminMessageMail,
+  adminPendingMail,
+  confirmEmailMail,
+  contactEmail,
+  mailOn,
+  placeApprovedMail,
+  placeRejectedMail,
+  resetPasswordMail,
+  sendMail,
+  type MailEnv,
+} from './mail'
 import { RULES, type Rules } from './rules'
 
-interface Env {
+interface Env extends MailEnv {
   DB: D1Database
   ASSETS: Fetcher
   // Login com Google: só fica ligado quando os dois segredos existem no Worker.
@@ -17,6 +29,8 @@ interface User {
   name: string
   email: string
   admin: boolean
+  // O e-mail foi confirmado pelo link enviado a ele (ou pelo Google).
+  verified: boolean
 }
 
 // As tabelas são criadas no primeiro acesso, para a publicação não depender de nenhum
@@ -40,11 +54,35 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS photos_status ON photos (status)`,
   `CREATE TABLE IF NOT EXISTS throttle (key TEXT NOT NULL, at INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS throttle_key ON throttle (key, at)`,
+  // Links enviados por e-mail: confirmar o e-mail ('verify') e criar nova senha ('reset').
+  `CREATE TABLE IF NOT EXISTS email_tokens (
+    token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, kind TEXT NOT NULL, expires_at INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS email_tokens_user ON email_tokens (user_id, kind)`,
 ]
+
+// Colunas acrescentadas depois da primeira versão. O banco não tem "ADD COLUMN IF NOT EXISTS",
+// então cada uma roda sozinha e o erro de coluna repetida é ignorado.
+const COLUMNS = [
+  // Quem entrou com o Google já tem o e-mail confirmado por ele.
+  [`ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0`, `UPDATE users SET email_verified = 1 WHERE google_sub IS NOT NULL`],
+]
+
+async function migrate(db: D1Database) {
+  await db.batch(SCHEMA.map((sql) => db.prepare(sql)))
+  for (const [alter, ...after] of COLUMNS) {
+    try {
+      await db.prepare(alter).run()
+    } catch (e) {
+      if (/duplicate column/i.test(String((e as Error)?.message ?? e))) continue
+      throw e
+    }
+    for (const sql of after) await db.prepare(sql).run()
+  }
+}
 
 let schemaReady: Promise<unknown> | undefined
 const ensureSchema = (db: D1Database) =>
-  (schemaReady ??= db.batch(SCHEMA.map((sql) => db.prepare(sql))).catch((e) => {
+  (schemaReady ??= migrate(db).catch((e) => {
     schemaReady = undefined
     throw e
   }))
@@ -53,6 +91,9 @@ const SESSION_COOKIE = 'otb_session'
 const OAUTH_COOKIE = 'otb_oauth'
 const SESSION_DAYS = 60
 const DAY = 86_400_000
+const HOUR = 3_600_000
+const VERIFY_HOURS = 72
+const RESET_HOURS = 1
 
 class HttpError extends Error {
   constructor(
@@ -109,12 +150,14 @@ async function currentUser(req: Request, env: Env): Promise<User | null> {
   const token = cookieOf(req, SESSION_COOKIE)
   if (!token) return null
   const row = await env.DB.prepare(
-    `SELECT u.id, u.name, u.email, u.is_admin FROM sessions s JOIN users u ON u.id = s.user_id
+    `SELECT u.id, u.name, u.email, u.is_admin, u.email_verified FROM sessions s JOIN users u ON u.id = s.user_id
      WHERE s.token_hash = ? AND s.expires_at > ?`,
   )
     .bind(await sha256(token), Date.now())
-    .first<{ id: string; name: string; email: string; is_admin: number }>()
-  return row ? { id: row.id, name: row.name, email: row.email, admin: row.is_admin === 1 } : null
+    .first<{ id: string; name: string; email: string; is_admin: number; email_verified: number }>()
+  return row
+    ? { id: row.id, name: row.name, email: row.email, admin: row.is_admin === 1, verified: row.email_verified === 1 }
+    : null
 }
 
 async function startSession(env: Env, userId: string) {
@@ -148,25 +191,98 @@ async function body(req: Request): Promise<Record<string, unknown>> {
   return data as Record<string, unknown>
 }
 
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
 const optional = (v: unknown, max: number) => text(v, max) || null
 
-const publicUser = (u: User) => ({ id: u.id, name: u.name, email: u.email, admin: u.admin })
+const publicUser = (u: User) => ({ id: u.id, name: u.name, email: u.email, admin: u.admin, verified: u.verified })
 const rules: Rules = {
   requirePhoto: RULES.requirePhoto,
   requireApproval: RULES.requireApproval,
   maxPhotosPerUpload: RULES.maxPhotosPerUpload,
 }
 
+// ---------- E-mails ----------
+
+// Cria um link de uso único e devolve o código que vai no e-mail. No banco fica só o
+// resumo (hash) dele, e um link novo cancela os anteriores do mesmo tipo.
+async function emailToken(env: Env, userId: string, kind: 'verify' | 'reset', hours: number) {
+  const token = randomHex(32)
+  const now = Date.now()
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM email_tokens WHERE (user_id = ? AND kind = ?) OR expires_at < ?').bind(userId, kind, now),
+    env.DB.prepare('INSERT INTO email_tokens (token_hash, user_id, kind, expires_at) VALUES (?, ?, ?, ?)').bind(
+      await sha256(token),
+      userId,
+      kind,
+      now + hours * HOUR,
+    ),
+  ])
+  return token
+}
+
+// Confere o código de um link e o invalida. Devolve de quem ele é.
+async function useEmailToken(env: Env, token: string, kind: 'verify' | 'reset') {
+  if (!/^[0-9a-f]{64}$/.test(token)) return null
+  const row = await env.DB.prepare('DELETE FROM email_tokens WHERE token_hash = ? AND kind = ? AND expires_at > ? RETURNING user_id')
+    .bind(await sha256(token), kind, Date.now())
+    .first<{ user_id: string }>()
+  return row?.user_id ?? null
+}
+
+async function sendConfirmation(env: Env, url: URL, user: { id: string; name: string; email: string }) {
+  const token = await emailToken(env, user.id, 'verify', VERIFY_HOURS)
+  return sendMail(env, user.email, confirmEmailMail(user.name, `${url.origin}/#/conta?confirmar=${token}`))
+}
+
+// Avisa os administradores, por e-mail, de algo que espera por eles.
+async function adminEmails(env: Env) {
+  const rows = await env.DB.prepare('SELECT email FROM users WHERE is_admin = 1').all<{ email: string }>()
+  return rows.results.map((r) => r.email)
+}
+
+// Aviso de envios aguardando aprovação. Sai na hora quando a fila estava vazia; com a fila
+// já ocupada, no máximo um por hora, para não gastar a cota diária de e-mails.
+async function notifyPending(env: Env, url: URL) {
+  if (!mailOn(env)) return
+  const count = await pendingCount(env)
+  if (count === 0) return
+  const free = count === 1 ? await allow(env, 'mail:pending:first', HOUR, 6) : await allow(env, 'mail:pending', HOUR, 1)
+  // O aviso de fila vazia também conta para o limite de um por hora dos avisos seguintes.
+  if (free && count === 1) await allow(env, 'mail:pending', HOUR, 1)
+  if (free) await sendMail(env, await adminEmails(env), adminPendingMail(count, `${url.origin}/#/conta`))
+}
+
+// Mensagem da página de contato: vai por e-mail para o endereço de contato do projeto,
+// e a resposta a esse e-mail vai direto para quem escreveu. Não precisa de conta.
+async function contact(req: Request, env: Env) {
+  if (!mailOn(env)) fail(503, 'O envio de mensagens ainda não está ligado.')
+  const data = await body(req)
+  const name = text(data.name, 60)
+  const email = text(data.email, 120).toLowerCase()
+  const message = text(data.message, 2000)
+  if (name.length < 2) fail(400, 'Diga seu nome.')
+  if (!EMAIL.test(email)) fail(400, 'Confira o e-mail.')
+  if (message.length < 10) fail(400, 'Escreva a mensagem.')
+  if (!(await allow(env, `contact:${await ipKey(req)}`, DAY, 5))) fail(429, 'Muitas mensagens hoje. Tente amanhã.')
+  if (!(await allow(env, 'contact:all', DAY, 40))) fail(429, 'Recebemos muitas mensagens hoje. Tente amanhã.')
+  if (!(await sendMail(env, contactEmail(env), adminMessageMail({ name, email }, message), email)))
+    fail(502, 'Não foi possível enviar a mensagem agora. Tente de novo em instantes.')
+  return json({ ok: true })
+}
+
+// Enviar para o mapa exige e-mail confirmado, quando o app envia e-mails.
+const needsConfirmation = (env: Env, user: User) => RULES.requireVerifiedEmail && mailOn(env) && !user.verified && !user.admin
+
 // ---------- Contas ----------
 
-async function register(req: Request, env: Env) {
+async function register(req: Request, env: Env, url: URL, ctx: ExecutionContext) {
   const data = await body(req)
   const name = text(data.name, 40)
   const email = text(data.email, 120).toLowerCase()
   const password = typeof data.password === 'string' ? data.password : ''
   if (name.length < 2) fail(400, 'Diga como você quer ser chamado.')
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail(400, 'Confira o e-mail.')
+  if (!EMAIL.test(email)) fail(400, 'Confira o e-mail.')
   if (password.length < 8 || password.length > 200) fail(400, 'A senha precisa ter pelo menos 8 caracteres.')
   if (!(await allow(env, `reg:${await ipKey(req)}`, DAY, 5)))
     fail(429, 'Muitas contas criadas a partir desta conexão hoje. Tente amanhã.')
@@ -185,7 +301,10 @@ async function register(req: Request, env: Env) {
     .bind(id, email, name, await hashPassword(password, salt), salt, Date.now())
     .run()
   const user = await env.DB.prepare('SELECT is_admin FROM users WHERE id = ?').bind(id).first<{ is_admin: number }>()
-  return json({ user: { id, name, email, admin: user?.is_admin === 1 } }, 201, { 'Set-Cookie': await startSession(env, id) })
+  if (mailOn(env)) ctx.waitUntil(sendConfirmation(env, url, { id, name, email }))
+  return json({ user: { id, name, email, admin: user?.is_admin === 1, verified: false } }, 201, {
+    'Set-Cookie': await startSession(env, id),
+  })
 }
 
 async function login(req: Request, env: Env) {
@@ -194,15 +313,15 @@ async function login(req: Request, env: Env) {
   const password = typeof data.password === 'string' ? data.password : ''
   if (!(await allow(env, `login:${await ipKey(req)}:${email}`, 15 * 60_000, 10)))
     fail(429, 'Muitas tentativas. Espere alguns minutos e tente de novo.')
-  const row = await env.DB.prepare('SELECT id, name, email, pass_hash, pass_salt, is_admin FROM users WHERE email = ?')
+  const row = await env.DB.prepare('SELECT id, name, email, pass_hash, pass_salt, is_admin, email_verified FROM users WHERE email = ?')
     .bind(email)
-    .first<{ id: string; name: string; email: string; pass_hash: string | null; pass_salt: string | null; is_admin: number }>()
+    .first<{ id: string; name: string; email: string; pass_hash: string | null; pass_salt: string | null; is_admin: number; email_verified: number }>()
   if (row && !row.pass_hash) fail(401, 'Esta conta entra com o Google.')
   // Calcula a senha mesmo quando a conta não existe, para a resposta demorar o mesmo.
   const given = await hashPassword(password, row?.pass_salt ?? 'sem-conta')
   if (!row || !row.pass_hash || !sameText(given, row.pass_hash)) return fail(401, 'E-mail ou senha incorretos.')
   return json(
-    { user: { id: row.id, name: row.name, email: row.email, admin: row.is_admin === 1 } },
+    { user: { id: row.id, name: row.name, email: row.email, admin: row.is_admin === 1, verified: row.email_verified === 1 } },
     200,
     { 'Set-Cookie': await startSession(env, row.id) },
   )
@@ -212,6 +331,68 @@ async function logout(req: Request, env: Env) {
   const token = cookieOf(req, SESSION_COOKIE)
   if (token) await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await sha256(token)).run()
   return json({ ok: true }, 200, { 'Set-Cookie': cookie(SESSION_COOKIE, '', 0) })
+}
+
+// Confirma o e-mail pelo link enviado a ele.
+async function verifyEmail(req: Request, env: Env) {
+  const data = await body(req)
+  const userId = await useEmailToken(env, text(data.token, 64), 'verify')
+  if (!userId) return fail(400, 'Este link não vale mais. Peça um novo na aba Conta.')
+  await env.DB.prepare('UPDATE users SET email_verified = 1 WHERE id = ?').bind(userId).run()
+  return json({ ok: true })
+}
+
+async function resendConfirmation(env: Env, url: URL, user: User) {
+  if (!mailOn(env)) fail(503, 'O envio de e-mails ainda não está ligado.')
+  if (user.verified) return json({ ok: true })
+  if (!(await allow(env, `mail:verify:${user.id}`, HOUR, 3))) fail(429, 'Já enviamos o link há pouco. Confira a caixa de entrada e o spam.')
+  if (!(await sendConfirmation(env, url, user))) fail(502, 'Não foi possível enviar o e-mail agora. Tente de novo em instantes.')
+  return json({ ok: true })
+}
+
+// "Esqueci minha senha": a resposta é a mesma exista a conta ou não, para ninguém
+// descobrir por aqui quais e-mails têm conta.
+async function forgotPassword(req: Request, env: Env, url: URL, ctx: ExecutionContext) {
+  if (!mailOn(env)) fail(503, 'O envio de e-mails ainda não está ligado.')
+  const data = await body(req)
+  const email = text(data.email, 120).toLowerCase()
+  if (!EMAIL.test(email)) fail(400, 'Confira o e-mail.')
+  if (!(await allow(env, `forgot:${await ipKey(req)}`, HOUR, 5))) fail(429, 'Muitos pedidos. Espere um pouco e tente de novo.')
+  ctx.waitUntil(
+    (async () => {
+      const user = await env.DB.prepare('SELECT id, name FROM users WHERE email = ?').bind(email).first<{ id: string; name: string }>()
+      if (!user || !(await allow(env, `mail:reset:${user.id}`, HOUR, 3))) return
+      const token = await emailToken(env, user.id, 'reset', RESET_HOURS)
+      await sendMail(env, email, resetPasswordMail(user.name, `${url.origin}/#/conta?senha=${token}`))
+    })(),
+  )
+  return json({ ok: true })
+}
+
+async function resetPassword(req: Request, env: Env) {
+  const data = await body(req)
+  const password = typeof data.password === 'string' ? data.password : ''
+  if (password.length < 8 || password.length > 200) fail(400, 'A senha precisa ter pelo menos 8 caracteres.')
+  if (!(await allow(env, `reset:${await ipKey(req)}`, HOUR, 10))) fail(429, 'Muitas tentativas. Espere um pouco e tente de novo.')
+  const userId = await useEmailToken(env, text(data.token, 64), 'reset')
+  if (!userId) return fail(400, 'Este link não vale mais. Peça um novo em "Esqueci minha senha".')
+  const salt = randomHex(16)
+  await env.DB.batch([
+    // Quem abriu o link recebeu o e-mail, então o e-mail também fica confirmado.
+    env.DB.prepare('UPDATE users SET pass_hash = ?, pass_salt = ?, email_verified = 1 WHERE id = ?').bind(await hashPassword(password, salt), salt, userId),
+    // A senha nova encerra as sessões abertas em outros aparelhos e cancela outros links.
+    env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(userId),
+    env.DB.prepare('DELETE FROM email_tokens WHERE user_id = ?').bind(userId),
+  ])
+  const row = await env.DB.prepare('SELECT id, name, email, is_admin FROM users WHERE id = ?')
+    .bind(userId)
+    .first<{ id: string; name: string; email: string; is_admin: number }>()
+  if (!row) return fail(400, 'Conta não encontrada.')
+  return json(
+    { user: { id: row.id, name: row.name, email: row.email, admin: row.is_admin === 1, verified: true } },
+    200,
+    { 'Set-Cookie': await startSession(env, row.id) },
+  )
 }
 
 const googleOn = (env: Env) => Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET)
@@ -278,15 +459,15 @@ async function googleCallback(req: Request, url: URL, env: Env) {
       // O Google confirmou que o e-mail é desta pessoa. A senha antiga deixa de valer,
       // porque a conta com senha pode ter sido criada por outra pessoa com este e-mail.
       await env.DB.batch([
-        env.DB.prepare('UPDATE users SET google_sub = ?, pass_hash = NULL, pass_salt = NULL WHERE id = ?').bind(claims.sub, byEmail.id),
+        env.DB.prepare('UPDATE users SET google_sub = ?, pass_hash = NULL, pass_salt = NULL, email_verified = 1 WHERE id = ?').bind(claims.sub, byEmail.id),
         env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(byEmail.id),
       ])
       user = byEmail
     } else {
       const id = randomHex(8)
       await env.DB.prepare(
-        `INSERT INTO users (id, email, name, google_sub, is_admin, created_at)
-         SELECT ?, ?, ?, ?, NOT EXISTS (SELECT 1 FROM users), ?`,
+        `INSERT INTO users (id, email, name, google_sub, email_verified, is_admin, created_at)
+         SELECT ?, ?, ?, ?, 1, NOT EXISTS (SELECT 1 FROM users), ?`,
       )
         .bind(id, email, name, claims.sub, Date.now())
         .run()
@@ -399,7 +580,10 @@ async function listPlaces(env: Env, me: User | null) {
   })
 }
 
-async function createPlace(req: Request, env: Env, user: User) {
+const CONFIRM_FIRST = 'Confirme seu e-mail para enviar. O link está na sua caixa de entrada; dá para pedir outro na aba Conta.'
+
+async function createPlace(req: Request, env: Env, user: User, url: URL, ctx: ExecutionContext) {
+  if (needsConfirmation(env, user)) fail(403, CONFIRM_FIRST)
   const data = await body(req)
   const name = text(data.name, 80)
   const address = text(data.address, 160)
@@ -441,10 +625,12 @@ async function createPlace(req: Request, env: Env, user: User) {
     ),
     ...photos.map((bytes, i) => insertPhoto(env, id, user, status, now + i, bytes)),
   ])
+  if (status === 'pending') ctx.waitUntil(notifyPending(env, url))
   return json({ id, status }, 201)
 }
 
-async function addPhotos(req: Request, env: Env, user: User) {
+async function addPhotos(req: Request, env: Env, user: User, url: URL, ctx: ExecutionContext) {
+  if (needsConfirmation(env, user)) fail(403, CONFIRM_FIRST)
   const data = await body(req)
   const placeId = text(data.placeId, 60)
   const photos = decodePhotos(data.photos)
@@ -461,6 +647,7 @@ async function addPhotos(req: Request, env: Env, user: User) {
   const status = placePending ? 'pending' : newStatus(user)
   const now = Date.now()
   await env.DB.batch(photos.map((bytes, i) => insertPhoto(env, placeId, user, status, now + i, bytes)))
+  if (status === 'pending' && !placePending) ctx.waitUntil(notifyPending(env, url))
   return json({ status }, 201)
 }
 
@@ -537,13 +724,17 @@ async function pendingCount(env: Env) {
   return row?.n ?? 0
 }
 
-async function review(req: Request, env: Env) {
+async function review(req: Request, env: Env, url: URL, ctx: ExecutionContext) {
   const data = await body(req)
   const id = text(data.id, 60)
   const approve = data.action === 'approve'
   if (!approve && data.action !== 'reject') fail(400, 'Ação inválida.')
   if (data.kind === 'place') {
-    const place = await env.DB.prepare('SELECT user_id FROM places WHERE id = ?').bind(id).first<{ user_id: string }>()
+    const place = await env.DB.prepare(
+      `SELECT p.user_id, p.name, p.status, u.name AS author, u.email, u.is_admin FROM places p JOIN users u ON u.id = p.user_id WHERE p.id = ?`,
+    )
+      .bind(id)
+      .first<{ user_id: string; name: string; status: string; author: string; email: string; is_admin: number }>()
     if (!place) return fail(404, 'Local não encontrado.')
     await env.DB.batch(
       approve
@@ -557,6 +748,17 @@ async function review(req: Request, env: Env) {
             env.DB.prepare('DELETE FROM photos WHERE place_id = ?').bind(id),
           ],
     )
+    // Quem enviou recebe o retorno por e-mail, uma vez só (e não quando é o próprio administrador).
+    if (mailOn(env) && place.status === 'pending' && place.is_admin !== 1)
+      ctx.waitUntil(
+        sendMail(
+          env,
+          place.email,
+          approve
+            ? placeApprovedMail(place.author, place.name, `${url.origin}/#/local/${id}`)
+            : placeRejectedMail(place.author, place.name, text(data.reason, 300), `${url.origin}/#/novo`),
+        ),
+      )
   } else if (data.kind === 'photo') {
     await env.DB.prepare(approve ? `UPDATE photos SET status = 'approved' WHERE id = ?` : 'DELETE FROM photos WHERE id = ?')
       .bind(id)
@@ -567,7 +769,7 @@ async function review(req: Request, env: Env) {
 
 // ---------- Rotas ----------
 
-async function api(req: Request, env: Env, url: URL): Promise<Response> {
+async function api(req: Request, env: Env, url: URL, ctx: ExecutionContext): Promise<Response> {
   const path = url.pathname.slice('/api'.length)
   const method = req.method
   if (method !== 'GET' && method !== 'HEAD') {
@@ -579,21 +781,26 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
 
   if (method === 'GET' && path === '/auth/google') return googleStart(url, env)
   if (method === 'GET' && path === '/auth/google/callback') return googleCallback(req, url, env)
-  if (method === 'POST' && path === '/auth/register') return register(req, env)
+  if (method === 'POST' && path === '/auth/register') return register(req, env, url, ctx)
+  if (method === 'POST' && path === '/auth/verify') return verifyEmail(req, env)
+  if (method === 'POST' && path === '/auth/forgot') return forgotPassword(req, env, url, ctx)
+  if (method === 'POST' && path === '/auth/reset') return resetPassword(req, env)
   if (method === 'POST' && path === '/auth/login') return login(req, env)
   if (method === 'POST' && path === '/auth/logout') return logout(req, env)
+  if (method === 'POST' && path === '/contact') return contact(req, env)
 
   const me = await currentUser(req, env)
   if (method === 'GET' && path === '/me')
-    return json({ user: me && publicUser(me), google: googleOn(env), rules, pending: me?.admin ? await pendingCount(env) : 0 })
+    return json({ user: me && { ...publicUser(me), mustConfirm: needsConfirmation(env, me) }, google: googleOn(env), mail: mailOn(env), rules, pending: me?.admin ? await pendingCount(env) : 0 })
   if (method === 'GET' && path === '/places') return listPlaces(env, me)
   const photoId = path.match(/^\/photos\/(f-[0-9a-f]{16})$/)?.[1]
   if (method === 'GET' && photoId) return servePhoto(env, photoId, me)
 
   // Daqui para baixo, só com conta.
   const user = me ?? fail(401, 'Entre na sua conta para continuar.')
-  if (method === 'POST' && path === '/places') return createPlace(req, env, user)
-  if (method === 'POST' && path === '/photos') return addPhotos(req, env, user)
+  if (method === 'POST' && path === '/auth/verify/resend') return resendConfirmation(env, url, user)
+  if (method === 'POST' && path === '/places') return createPlace(req, env, user, url, ctx)
+  if (method === 'POST' && path === '/photos') return addPhotos(req, env, user, url, ctx)
   const placeId = path.match(/^\/places\/(c-[0-9a-f]{16})$/)?.[1]
   if (method === 'DELETE' && placeId) return removePlace(env, placeId, user)
   if (method === 'DELETE' && photoId) return removePhoto(env, photoId, user)
@@ -601,17 +808,17 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
   if (path.startsWith('/admin/')) {
     if (!user.admin) fail(403, 'Só administradores.')
     if (method === 'GET' && path === '/admin/pending') return pending(env, user)
-    if (method === 'POST' && path === '/admin/review') return review(req, env)
+    if (method === 'POST' && path === '/admin/review') return review(req, env, url, ctx)
   }
   return fail(404, 'Não encontrado.')
 }
 
 export default {
-  async fetch(req: Request, env: Env): Promise<Response> {
+  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url)
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req)
     try {
-      return await api(req, env, url)
+      return await api(req, env, url, ctx)
     } catch (e) {
       if (e instanceof HttpError) return json({ error: e.message }, e.status)
       console.error(e)

@@ -9,6 +9,10 @@ export interface Me {
   name: string
   email: string
   admin: boolean
+  // O e-mail foi confirmado pelo link enviado a ele (ou pelo Google).
+  verified: boolean
+  // Precisa confirmar o e-mail antes de enviar locais e fotos.
+  mustConfirm?: boolean
 }
 
 export interface SharedPlace {
@@ -90,6 +94,8 @@ interface Session {
   ready: boolean
   user: Me | null
   google: boolean
+  // O app envia e-mails: liga a confirmação de e-mail e o "esqueci minha senha".
+  mail: boolean
   rules: Rules
   // Envios esperando aprovação (só para administradores).
   pending: number
@@ -99,6 +105,7 @@ let session: Session = {
   ready: false,
   user: null,
   google: false,
+  mail: false,
   rules: { requirePhoto: true, requireApproval: true, maxPhotosPerUpload: 6 },
   pending: 0,
 }
@@ -117,7 +124,7 @@ export const getSession = () => session
 
 export async function refreshSession() {
   try {
-    const me = await call<Pick<Session, 'user' | 'google' | 'rules' | 'pending'>>('/me')
+    const me = await call<Pick<Session, 'user' | 'google' | 'mail' | 'rules' | 'pending'>>('/me')
     setSession({ ...me, ready: true })
   } catch {
     setSession({ ready: true }) // sem internet: o app segue funcionando sem conta
@@ -136,6 +143,19 @@ export async function login(email: string, password: string) {
   refreshSession()
 }
 
+export const confirmEmail = (token: string) => call('/auth/verify', 'POST', { token })
+export const resendConfirmation = () => call('/auth/verify/resend', 'POST', {})
+export const forgotPassword = (email: string) => call('/auth/forgot', 'POST', { email })
+
+export async function resetPassword(token: string, password: string) {
+  const { user } = await call<{ user: Me }>('/auth/reset', 'POST', { token, password })
+  setSession({ user })
+  refreshSession()
+}
+
+export const sendContactMessage = (name: string, email: string, message: string) =>
+  call('/contact', 'POST', { name, email, message })
+
 export async function logout() {
   await call('/auth/logout', 'POST', {})
   setSession({ user: null, pending: 0 })
@@ -153,5 +173,6 @@ export const deleteSharedPhoto = (id: string) => call(`/photos/${id}`, 'DELETE')
 // ---------- Aprovação ----------
 
 export const fetchPending = () => call<{ places: PendingPlace[]; photos: PendingPhoto[] }>('/admin/pending')
-export const review = (kind: 'place' | 'photo', id: string, action: 'approve' | 'reject') =>
-  call('/admin/review', 'POST', { kind, id, action })
+// O motivo (opcional) vai no e-mail para quem enviou o local recusado.
+export const review = (kind: 'place' | 'photo', id: string, action: 'approve' | 'reject', reason?: string) =>
+  call('/admin/review', 'POST', { kind, id, action, reason })

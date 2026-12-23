@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
+  confirmEmail,
   fetchPending,
+  forgotPassword,
   login,
   logout,
   photoUrl,
   refreshSession,
   register,
+  resendConfirmation,
+  resetPassword,
   review,
   useSession,
   type PendingPhoto,
@@ -18,8 +22,9 @@ import { Icon, Logo } from './Icons'
 
 // Entrar ou criar conta. Também é usado na tela de adicionar local, para quem ainda não entrou.
 export function AuthForm({ intro }: { intro?: string }) {
-  const { google } = useSession()
-  const [mode, setMode] = useState<'login' | 'register'>('register')
+  const { google, mail } = useSession()
+  const [mode, setMode] = useState<'login' | 'register' | 'forgot'>('register')
+  const [sent, setSent] = useState(false)
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -33,6 +38,12 @@ export function AuthForm({ intro }: { intro?: string }) {
     setError('')
     setBusy(true)
     try {
+      if (mode === 'forgot') {
+        await forgotPassword(email)
+        setSent(true)
+        setBusy(false)
+        return
+      }
       if (mode === 'register') await register(name, email, password)
       else await login(email, password)
       await loadShared()
@@ -41,6 +52,57 @@ export function AuthForm({ intro }: { intro?: string }) {
       setBusy(false)
     }
   }
+
+  if (mode === 'forgot')
+    return (
+      <section className="card auth-form">
+        <h2>Esqueci minha senha</h2>
+        {sent ? (
+          <p className="notice notice-ok" role="status">
+            Se existir uma conta com o e-mail {email}, enviamos um link para criar uma senha nova. Ele vale por 1 hora.
+            Confira também a pasta de spam.
+          </p>
+        ) : (
+          <form className="auth-form" onSubmit={submit}>
+            <p className="text">Informe o e-mail da sua conta. Enviamos um link para você criar uma senha nova.</p>
+            <div className="field">
+              <label htmlFor="acc-email" className="label">
+                E-mail
+              </label>
+              <input
+                id="acc-email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="voce@exemplo.com"
+                autoComplete="email"
+                maxLength={120}
+                required
+              />
+            </div>
+            {error && (
+              <p className="form-error" role="alert">
+                {error}
+              </p>
+            )}
+            <button className="btn btn-primary big" disabled={busy}>
+              {busy ? 'Aguarde…' : 'Enviar link'}
+            </button>
+          </form>
+        )}
+        <button
+          type="button"
+          className="link-btn"
+          onClick={() => {
+            setMode('login')
+            setSent(false)
+            setError('')
+          }}
+        >
+          Voltar para entrar
+        </button>
+      </section>
+    )
 
   return (
     <section className="card auth-form">
@@ -117,6 +179,18 @@ export function AuthForm({ intro }: { intro?: string }) {
         <button className="btn btn-primary big" disabled={busy}>
           {busy ? 'Aguarde…' : mode === 'register' ? 'Criar conta' : 'Entrar'}
         </button>
+        {mode === 'login' && mail && (
+          <button
+            type="button"
+            className="link-btn"
+            onClick={() => {
+              setMode('forgot')
+              setError('')
+            }}
+          >
+            Esqueci minha senha
+          </button>
+        )}
         {mode === 'register' && (
           <p className="small muted">
             Seu e-mail é usado só para a sua conta e não aparece para ninguém. Seu nome aparece nos locais que você
@@ -124,6 +198,110 @@ export function AuthForm({ intro }: { intro?: string }) {
           </p>
         )}
       </form>
+    </section>
+  )
+}
+
+// Aviso para quem ainda não confirmou o e-mail, com o botão de reenviar o link.
+export function ConfirmNotice() {
+  const { user } = useSession()
+  const [state, setState] = useState<'idle' | 'busy' | 'sent'>('idle')
+  const [error, setError] = useState('')
+  if (!user?.mustConfirm) return null
+  const resend = async () => {
+    setState('busy')
+    setError('')
+    try {
+      await resendConfirmation()
+      setState('sent')
+    } catch (e) {
+      setError((e as Error).message)
+      setState('idle')
+    }
+  }
+  return (
+    <section className="card stack-8">
+      <h2>Confirme seu e-mail</h2>
+      <p className="text">
+        Enviamos um link para <b>{user.email}</b>. Abra o e-mail e toque em "Confirmar meu e-mail" para poder enviar
+        locais e fotos. Se não achar, confira a pasta de spam.
+      </p>
+      {state === 'sent' && (
+        <p className="notice notice-ok" role="status">
+          Link enviado de novo. Ele vale por 3 dias.
+        </p>
+      )}
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+      {state !== 'sent' && (
+        <button className="btn btn-line" disabled={state === 'busy'} onClick={resend}>
+          {state === 'busy' ? 'Enviando…' : 'Enviar o link de novo'}
+        </button>
+      )}
+    </section>
+  )
+}
+
+// Códigos que chegam pelos links dos e-mails: #/conta?confirmar=... e #/conta?senha=...
+function linkParam(name: string) {
+  const query = window.location.hash.split('?')[1] ?? ''
+  const value = new URLSearchParams(query).get(name) ?? ''
+  return /^[0-9a-f]{64}$/.test(value) ? value : ''
+}
+const clearLink = () => window.history.replaceState(null, '', '#/conta')
+
+// Tela aberta pelo link de "esqueci minha senha".
+function NewPassword({ token, onDone }: { token: string; onDone(ok: boolean): void }) {
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      await resetPassword(token, password)
+      await loadShared()
+      onDone(true)
+    } catch (err) {
+      setError((err as Error).message)
+      setBusy(false)
+    }
+  }
+  return (
+    <section className="card auth-form">
+      <h2>Criar nova senha</h2>
+      <form className="auth-form" onSubmit={submit}>
+        <div className="field">
+          <label htmlFor="new-pass" className="label">
+            Nova senha <span className="req">pelo menos 8 caracteres</span>
+          </label>
+          <input
+            id="new-pass"
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            autoComplete="new-password"
+            minLength={8}
+            maxLength={200}
+            required
+          />
+        </div>
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+        <button className="btn btn-primary big" disabled={busy}>
+          {busy ? 'Aguarde…' : 'Salvar nova senha'}
+        </button>
+      </form>
+      <button type="button" className="link-btn" onClick={() => onDone(false)}>
+        Cancelar
+      </button>
     </section>
   )
 }
@@ -148,6 +326,21 @@ export default function Account({ toast }: { toast(msg: string): void }) {
   const shared = useShared()
   const mine = shared.places.filter((p) => p.mine)
   const myWaitingPhotos = shared.photos.filter((f) => f.mine && f.status === 'pending').length
+  const [resetToken, setResetToken] = useState(() => linkParam('senha'))
+  const [confirmError, setConfirmError] = useState('')
+
+  // Chegou pelo link de confirmação do e-mail: confirma e limpa o código do endereço.
+  useEffect(() => {
+    const token = linkParam('confirmar')
+    if (!token) return
+    clearLink()
+    confirmEmail(token)
+      .then(() => {
+        toast('E-mail confirmado. Você já pode enviar locais e fotos.')
+        refreshSession()
+      })
+      .catch((e) => setConfirmError((e as Error).message))
+  }, [toast])
 
   const leave = async () => {
     try {
@@ -165,12 +358,27 @@ export default function Account({ toast }: { toast(msg: string): void }) {
           <h1>Conta</h1>
           {!user && <p className="muted">Com uma conta, os locais e as fotos que você envia aparecem para todo mundo.</p>}
         </header>
+        {confirmError && (
+          <p className="form-error" role="alert">
+            {confirmError}
+          </p>
+        )}
         {!ready ? (
           <p className="muted">Carregando…</p>
+        ) : resetToken ? (
+          <NewPassword
+            token={resetToken}
+            onDone={(ok) => {
+              clearLink()
+              setResetToken('')
+              if (ok) toast('Senha nova salva. Você já está na sua conta.')
+            }}
+          />
         ) : !user ? (
           <AuthForm />
         ) : (
           <>
+            <ConfirmNotice />
             <section className="card">
               <div className="row-between">
                 <div>
@@ -226,6 +434,9 @@ function Queue({ toast }: { toast(msg: string): void }) {
   const places = usePlaces()
   const [items, setItems] = useState<{ places: PendingPlace[]; photos: PendingPhoto[] } | null>(null)
   const [busy, setBusy] = useState('')
+  const { mail } = useSession()
+  // Local que está sendo recusado, com o motivo que vai no e-mail para quem enviou.
+  const [rejecting, setRejecting] = useState<{ id: string; reason: string } | null>(null)
 
   const load = useCallback(() => {
     fetchPending()
@@ -234,10 +445,11 @@ function Queue({ toast }: { toast(msg: string): void }) {
   }, [toast])
   useEffect(load, [load])
 
-  const decide = async (kind: 'place' | 'photo', id: string, action: 'approve' | 'reject') => {
+  const decide = async (kind: 'place' | 'photo', id: string, action: 'approve' | 'reject', reason?: string) => {
     setBusy(id)
     try {
-      await review(kind, id, action)
+      await review(kind, id, action, reason)
+      setRejecting(null)
       toast(action === 'approve' ? 'Aprovado. Já aparece para todos.' : 'Recusado.')
       load()
       loadShared()
@@ -249,16 +461,43 @@ function Queue({ toast }: { toast(msg: string): void }) {
     }
   }
 
-  const buttons = (kind: 'place' | 'photo', id: string) => (
+  const buttons = (kind: 'place' | 'photo', id: string) =>
+    rejecting?.id === id ? (
+      <div className="stack-8">
+        <label htmlFor={`why-${id}`} className="label">
+          Motivo <span className="req">opcional, vai no e-mail para quem enviou</span>
+        </label>
+        <textarea
+          id={`why-${id}`}
+          rows={2}
+          maxLength={300}
+          value={rejecting.reason}
+          onChange={(e) => setRejecting({ id, reason: e.target.value })}
+          placeholder="Ex.: as fotos não mostram os equipamentos"
+        />
+        <div className="grid-2">
+          <button className="btn btn-line" disabled={busy === id} onClick={() => setRejecting(null)}>
+            Voltar
+          </button>
+          <button className="btn btn-danger-line" disabled={busy === id} onClick={() => decide(kind, id, 'reject', rejecting.reason)}>
+            Recusar e avisar
+          </button>
+        </div>
+      </div>
+    ) : (
     <div className="grid-2">
-      <button className="btn btn-danger-line" disabled={busy === id} onClick={() => decide(kind, id, 'reject')}>
+      <button
+        className="btn btn-danger-line"
+        disabled={busy === id}
+        onClick={() => (mail && kind === 'place' ? setRejecting({ id, reason: '' }) : decide(kind, id, 'reject'))}
+      >
         Recusar
       </button>
       <button className="btn btn-dark" disabled={busy === id} onClick={() => decide(kind, id, 'approve')}>
         <Icon name="check" size={18} /> Aprovar
       </button>
     </div>
-  )
+    )
 
   const total = items ? items.places.length + items.photos.length : 0
   return (

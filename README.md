@@ -21,7 +21,7 @@ Este repositório contém o protótipo funcional do app, um web app instalável 
 
 Os locais e as fotos enviados por quem tem conta ficam em um banco de dados no Cloudflare (D1) e aparecem para todo mundo. O servidor é o próprio Worker que entrega o site: `worker/index.ts` atende os endereços que começam com `/api/`.
 
-- **Conta:** a pessoa cria uma conta própria (nome, e-mail e senha) ou entra com o Google, quando ele está ligado (veja abaixo). Ainda não há confirmação de e-mail nem "esqueci minha senha", porque o app não envia e-mails.
+- **Conta:** a pessoa cria uma conta própria (nome, e-mail e senha) ou entra com o Google, quando ele está ligado (veja abaixo). Com o envio de e-mails ligado (veja abaixo), a conta própria confirma o e-mail por um link e ganha o "Esqueci minha senha".
 - **Administrador:** a primeira conta criada no site publicado. É ela que aprova os envios, na aba Conta.
 - **Regras:** ficam em `worker/rules.ts`. Hoje um local novo exige pelo menos uma foto (`requirePhoto`), e locais e fotos só aparecem para todos depois da aprovação do administrador (`requireApproval`). Trocar para `false` e publicar muda o comportamento.
 - **Fotos:** ficam no mesmo banco. No plano gratuito do Cloudflare o banco comporta 500 MB, cerca de 2 mil fotos; perto disso, vale mover as fotos para o R2.
@@ -30,6 +30,31 @@ Os locais e as fotos enviados por quem tem conta ficam em um banco de dados no C
 ### Ligar o login com Google
 
 No Google Cloud (console.cloud.google.com), crie um projeto, configure a tela de consentimento e crie uma credencial "ID do cliente OAuth" do tipo "Aplicativo da Web", com o URI de redirecionamento `https://SEU-ENDERECO/api/auth/google/callback` (um para cada endereço do site). No painel do Cloudflare, no Worker `ondetembarra`, em Settings > Variables and Secrets, crie os segredos `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET`. Com os dois, o botão "Continuar com o Google" aparece sozinho.
+
+### E-mails do app
+
+O app envia e-mails pelo [Resend](https://resend.com), que tem plano gratuito (3.000 e-mails por mês, no máximo 100 por dia). O código fica em `worker/mail.ts` (envio e textos). O envio só liga quando existe o segredo `RESEND_API_KEY` no Worker; sem ele, o app funciona como antes, sem confirmação de e-mail e sem "Esqueci minha senha".
+
+O que é enviado:
+
+- **Confirmação de cadastro:** quem cria conta própria recebe um link que vale 3 dias. Enquanto não confirma, a pessoa navega normalmente, mas não envia locais nem fotos (regra `requireVerifiedEmail` em `worker/rules.ts`). Contas do Google e administradores não precisam confirmar.
+- **Recuperação de senha:** "Esqueci minha senha" na tela de entrar envia um link que vale 1 hora e funciona uma vez. A senha nova encerra as sessões abertas em outros aparelhos.
+- **Retorno sobre o local enviado:** quem enviou recebe um e-mail quando o local é aprovado ou recusado. Ao recusar, o administrador pode escrever o motivo, que vai no e-mail.
+- **Aviso ao administrador:** quando chega um envio e a fila estava vazia, e depois no máximo um aviso por hora com o total da fila.
+- **Mensagens de contato:** `POST /api/contact` (nome, e-mail e mensagem) envia a mensagem para o endereço de contato do projeto, e a resposta a esse e-mail vai direto para quem escreveu.
+
+Os e-mails saem de `avisos@ondetembarra.com.br`, e as respostas vão para `contato@ondetembarra.com.br`. Para trocar, crie no Worker as variáveis `MAIL_FROM` (no formato `Nome <endereco@dominio>`) e `CONTACT_EMAIL`.
+
+Para ligar:
+
+1. **Resend:** crie a conta em resend.com, adicione o domínio `ondetembarra.com.br` em Domains e crie os registros de DNS que ele mostrar (com o domínio no Cloudflare, o próprio Resend oferece criar os registros sozinho). Espere o domínio aparecer como verificado.
+2. **Chave:** em API Keys, crie uma chave com permissão só de envio ("Sending access").
+3. **Cloudflare:** no Worker `ondetembarra`, em Settings > Variables and Secrets, crie um segredo chamado `RESEND_API_KEY` com a chave.
+4. **Endereço de contato:** no painel do Cloudflare, no domínio `ondetembarra.com.br`, abra Email > Email Routing, ative e crie o endereço `contato@ondetembarra.com.br` encaminhando para a caixa de e-mail de quem cuida do projeto. O Cloudflare envia um e-mail para essa caixa pedindo a confirmação.
+
+Os registros de DNS dos dois serviços convivem: o Email Routing usa os registros MX e o SPF na raiz do domínio, e o Resend usa o subdomínio `send` e o registro `resend._domainkey`. A raiz deve ter um único registro TXT de SPF, o do Cloudflare.
+
+Para testar no computador sem enviar e-mails de verdade, crie o arquivo `.dev.vars` com `RESEND_API_KEY` e `MAIL_API_URL` apontando para um servidor local que receba os pedidos.
 
 ## Como rodar
 
@@ -74,6 +99,7 @@ Quem já tem locais no aparelho não perde nada: um local importado antes contin
 - `src/api.ts` e `src/shared.ts`: conversa com o servidor (conta, locais e fotos compartilhados).
 - `src/components/Account.tsx`: entrar, criar conta, meus envios e a fila de aprovação.
 - `worker/index.ts` e `worker/rules.ts`: o servidor (contas, locais, fotos, aprovação) e as regras do cadastro.
+- `worker/mail.ts`: envio de e-mails e os textos de cada mensagem.
 - `src/baseList.ts` e `src/baseMerge.ts`: a lista de locais que vem com o app e como ela convive com os locais do aparelho.
 - `scripts/atualizar-locais.mjs` e `scripts/atualizar-fotos.mjs`: montam essa lista a partir do OpenStreetMap e escolhem as fotos.
 - `src/osm.ts`: importação do OpenStreetMap.

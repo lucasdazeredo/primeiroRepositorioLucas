@@ -356,6 +356,8 @@ textarea { resize: vertical; display: block; }
 .form-error { background: #fdecec; color: #8a1f24; border-radius: 10px; padding: 10px 12px; font-size: 14px; }
 .notice { display: flex; gap: 10px; align-items: flex-start; background: #fff6dc; border: 1px solid #f0dca0; color: #5c4a10; border-radius: var(--r-ctl); padding: 12px; font-size: 14px; line-height: 1.45; }
 .notice svg { flex-shrink: 0; margin-top: 1px; }
+.notice-ok { background: #e6f6ec; border-color: #b9e2c8; color: #0f3d2e; }
+.link-btn { background: none; border: 0; padding: 4px; align-self: center; color: var(--folha); font-weight: 600; font-size: 14px; text-decoration: underline; cursor: pointer; }
 .pill { align-self: flex-start; display: inline-block; font-size: 12px; font-weight: 700; border-radius: 6px; padding: 3px 8px; white-space: nowrap; }
 .pill-wait { background: #fff1c9; color: #6b5200; }
 .pill-ok { background: var(--menta); color: var(--folha); }
