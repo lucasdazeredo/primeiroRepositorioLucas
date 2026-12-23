@@ -39,6 +39,17 @@ const go = (hash: string) => {
   window.location.hash = hash
 }
 
+// Vitrine da página de entrada: fotos escolhidas a dedo, olhando uma a uma, por serem
+// claras e convidativas. A ordem é a de preferência; entram as três primeiras de cidades
+// diferentes, e as demais ficam de reserva caso um local saia da lista.
+const SHOWCASE_PHOTOS = [
+  'Copacabana Sunny Day -) - panoramio.jpg',
+  'São Paulo Skyline Marginal Pinheiros.JPG',
+  "'JardimBotanico.BotanicalGarden.CuritibaParanaBrasilBrazil.JPG",
+  'Praia de Iracema 24.jpg',
+  'Pq.aclimação7.JPG',
+]
+
 export default function App() {
   const places = usePlaces()
   const loaded = useLoaded()
@@ -88,15 +99,12 @@ export default function App() {
   // Vitrine da página de entrada: três locais com foto, de cidades diferentes,
   // com preferência para os que têm foto enviada por alguém.
   const featured = useMemo(() => {
-    const withPhoto = places
-      .filter((p) => p.city && p.status !== 'pending' && (p.photos.length > 0 || p.wikiPhoto))
-      .sort((a, b) => Number(b.photos.length > 0) - Number(a.photos.length > 0) || b.confirmations - a.confirmations)
-    const seen = new Set<string>()
     const picked: Place[] = []
-    for (const p of withPhoto) {
-      if (seen.has(p.city!)) continue
-      seen.add(p.city!)
-      picked.push(p)
+    for (const file of SHOWCASE_PHOTOS) {
+      const best = places
+        .filter((p) => p.city && p.status !== 'pending' && p.photos.length === 0 && p.wikiPhoto?.file === file)
+        .sort((a, b) => b.features.length - a.features.length)[0]
+      if (best && !picked.some((p) => p.city === best.city)) picked.push(best)
       if (picked.length === 3) break
     }
     return picked
