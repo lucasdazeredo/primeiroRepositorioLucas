@@ -10,7 +10,7 @@ export const sharedKey = (p: Pick<Place, 'id' | 'osmId'>) => (p.osmId ? baseId(p
 
 // Antes de gravar no aparelho, tira do local o que pertence ao banco compartilhado.
 export function toLocal(p: Place): Place {
-  const { pendingPhotos: _, ...rest } = p
+  const { pendingPhotos: _, quality: __, ...rest } = p
   return { ...rest, photos: p.photos.filter((src) => !isSharedPhoto(src)) }
 }
 
@@ -21,6 +21,7 @@ export function withShared(local: Place[], shared: SharedData): Place[] {
     photos.set(f.placeId, [...(photos.get(f.placeId) ?? []), photoUrl(f.id)])
     if (f.status === 'pending') waiting.set(f.placeId, (waiting.get(f.placeId) ?? 0) + 1)
   }
+  const quality = new Map((shared.ratings ?? []).map(({ placeId, ...q }) => [placeId, q]))
   const localById = new Map(local.map((p) => [p.id, p]))
   const remote = shared.places
     .filter((p) => p.status !== 'rejected')
@@ -49,6 +50,9 @@ export function withShared(local: Place[], shared: SharedData): Place[] {
         status: p.status,
         mine: p.mine,
         author: p.author,
+        ...(p.priceDay != null ? { priceDay: p.priceDay } : null),
+        ...(p.priceMonth != null ? { priceMonth: p.priceMonth } : null),
+        ...(quality.has(p.id) ? { quality: quality.get(p.id) } : null),
         ...(p.status === 'approved' && waiting.get(p.id) ? { pendingPhotos: waiting.get(p.id) } : null),
       }
     })
@@ -59,7 +63,9 @@ export function withShared(local: Place[], shared: SharedData): Place[] {
     .map((p) => {
       const key = sharedKey(p)
       const extra = photos.get(key)
-      return extra ? { ...p, photos: [...p.photos, ...extra], pendingPhotos: waiting.get(key) } : p
+      const q = quality.get(key)
+      if (!extra && !q) return p
+      return { ...p, ...(extra ? { photos: [...p.photos, ...extra], pendingPhotos: waiting.get(key) } : null), ...(q ? { quality: q } : null) }
     })
   return [...remote, ...rest]
 }

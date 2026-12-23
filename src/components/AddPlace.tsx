@@ -4,11 +4,12 @@ import { geocode, locate, reverseGeocode, type LatLng } from '../geo'
 import { compressPhoto } from '../photo'
 import { createPlace, useSession } from '../api'
 import { loadShared } from '../store'
-import { CONDITIONS, EQUIPMENT, PLACE_TYPES, type Feature, type PlaceType } from '../types'
+import { CONDITIONS, EQUIPMENT, MAX_PRICE_CENTS, PLACE_TYPES, isPaid, parsePrice, type Feature, type PlaceType, type Scores } from '../types'
 import { AuthForm, ConfirmNotice } from './Account'
 import { Icon, Pin } from './Icons'
 import { createBaseMap, lastView } from './MapView'
 import { usePhotoInputs } from './PhotoInputs'
+import { QualityInput } from './Quality'
 
 interface Props {
   onClose(): void
@@ -64,6 +65,9 @@ function AddPlaceForm({ onClose, onCreated, toast }: Props) {
   const [type, setType] = useState<PlaceType>('academia_ar_livre')
   const [features, setFeatures] = useState<Feature[]>([])
   const [notes, setNotes] = useState('')
+  const [priceDay, setPriceDay] = useState('')
+  const [priceMonth, setPriceMonth] = useState('')
+  const [scores, setScores] = useState<Scores>({})
   const [locating, setLocating] = useState(false)
   const [saving, setSaving] = useState(false)
 
@@ -148,6 +152,17 @@ function AddPlaceForm({ onClose, onCreated, toast }: Props) {
       document.getElementById('photos')?.scrollIntoView({ block: 'center' })
       return
     }
+    // Valores da academia paga: opcionais, mas o que for digitado precisa ser um valor.
+    const paid = isPaid(type)
+    const prices = { priceDay: paid ? parsePrice(priceDay) : null, priceMonth: paid ? parsePrice(priceMonth) : null }
+    for (const [key, id] of [['priceDay', 'price-day'], ['priceMonth', 'price-month']] as const) {
+      const v = prices[key]
+      if (v != null && (Number.isNaN(v) || v > MAX_PRICE_CENTS)) {
+        toast('Confira o valor: use só números, como 25 ou 129,90.')
+        document.getElementById(id)?.focus()
+        return
+      }
+    }
     setSaving(true)
     // Cidade e bairro vêm da posição confirmada no mapa. Se a consulta falhar, é preenchida depois.
     const info = await reverseGeocode(pos.current).catch(() => null)
@@ -164,6 +179,8 @@ function AddPlaceForm({ onClose, onCreated, toast }: Props) {
         features,
         notes: notes.trim(),
         photos,
+        ...prices,
+        scores,
       })
       await loadShared()
       lastView.center = pos.current
@@ -186,7 +203,7 @@ function AddPlaceForm({ onClose, onCreated, toast }: Props) {
       <div className="page-body">
         <p className="text muted-ink">
           Leva menos de um minuto. Vale qualquer lugar onde dá para treinar, mesmo sem equipamento
-          próprio de calistenia.
+          próprio de calistenia. Academia paga também vale, se tiver barras ou outro equipamento para calistenia.
         </p>
 
         <section className="card">
@@ -291,6 +308,34 @@ function AddPlaceForm({ onClose, onCreated, toast }: Props) {
               </label>
             ))}
           </div>
+          {isPaid(type) && (
+            <>
+              <p className="small muted">
+                Academia particular que tem equipamento para calistenia. Se souber os valores, informe: ajuda quem quer
+                treinar só um dia.
+              </p>
+              <div className="price-row">
+                <div>
+                  <label htmlFor="price-day" className="label">
+                    Diária <span className="req">opcional</span>
+                  </label>
+                  <div className="price-field">
+                    <span>R$</span>
+                    <input id="price-day" type="text" inputMode="decimal" value={priceDay} onChange={(e) => setPriceDay(e.target.value)} placeholder="25" maxLength={10} />
+                  </div>
+                </div>
+                <div>
+                  <label htmlFor="price-month" className="label">
+                    Mensalidade <span className="req">opcional</span>
+                  </label>
+                  <div className="price-field">
+                    <span>R$</span>
+                    <input id="price-month" type="text" inputMode="decimal" value={priceMonth} onChange={(e) => setPriceMonth(e.target.value)} placeholder="129,90" maxLength={10} />
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
         </section>
 
         <section className="card">
@@ -314,6 +359,11 @@ function AddPlaceForm({ onClose, onCreated, toast }: Props) {
             placeholder="Ex.: alturas das barras, tipo de piso, melhor horário"
             maxLength={500}
           />
+        </section>
+
+        <section className="card">
+          <Step n={6} title="Qualidade" hint="Opcional. Como o local está hoje? Avalie só o que você conhece." />
+          <QualityInput value={scores} onChange={setScores} />
         </section>
       </div>
       <div className="submit-bar">

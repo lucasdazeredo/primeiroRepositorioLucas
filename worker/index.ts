@@ -1,7 +1,7 @@
 // Servidor do Onde Tem Barra: contas, locais e fotos compartilhados entre todos os aparelhos.
 // Roda no mesmo Worker do Cloudflare que entrega o site; os dados ficam no banco D1 (DB).
 // Tudo o que não começa com /api/ é o site, entregue pelos arquivos estáticos.
-import { FEATURES, PLACE_TYPES } from '../src/types'
+import { FEATURES, MAX_PRICE_CENTS, PLACE_TYPES, QUALITY, isPaid, type PlaceType, type Scores } from '../src/types'
 import {
   adminMessageMail,
   adminPendingMail,
@@ -58,6 +58,12 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS email_tokens (
     token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, kind TEXT NOT NULL, expires_at INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS email_tokens_user ON email_tokens (user_id, kind)`,
+  // Qualidade: uma avaliação por pessoa e por local, com nota de 1 a 5 em cada item (ou vazio).
+  // O local pode ser um enviado por alguém (c-...) ou um da lista que vem com o app (osm-...).
+  `CREATE TABLE IF NOT EXISTS ratings (
+    place_id TEXT NOT NULL, user_id TEXT NOT NULL,
+    equipamentos INTEGER, conservacao INTEGER, limpeza INTEGER, seguranca INTEGER,
+    created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (place_id, user_id))`,
 ]
 
 // Colunas acrescentadas depois da primeira versão. O banco não tem "ADD COLUMN IF NOT EXISTS",
@@ -65,6 +71,9 @@ const SCHEMA = [
 const COLUMNS = [
   // Quem entrou com o Google já tem o e-mail confirmado por ele.
   [`ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0`, `UPDATE users SET email_verified = 1 WHERE google_sub IS NOT NULL`],
+  // Valores da academia paga, em centavos. Vazios nos locais que já existiam.
+  [`ALTER TABLE places ADD COLUMN price_day INTEGER`],
+  [`ALTER TABLE places ADD COLUMN price_month INTEGER`],
 ]
 
 async function migrate(db: D1Database) {
@@ -538,6 +547,8 @@ interface PlaceRow {
   lng: number
   features: string
   notes: string
+  price_day: number | null
+  price_month: number | null
   status: string
   created_at: number
   author: string
@@ -556,15 +567,69 @@ const placeOut = (r: PlaceRow, me: User | null) => ({
   lng: r.lng,
   features: JSON.parse(r.features) as string[],
   notes: r.notes,
+  priceDay: r.price_day,
+  priceMonth: r.price_month,
   status: r.status,
   createdAt: r.created_at,
   author: r.author,
   mine: me?.id === r.user_id,
 })
 
+// ---------- Qualidade ----------
+
+const QUALITY_KEYS = QUALITY.map((q) => q.key)
+const QUALITY_COLUMNS = QUALITY_KEYS.join(', ')
+
+// Notas de 1 a 5; item sem nota (ou com valor inválido) fica de fora.
+function readScores(value: unknown): Scores {
+  const out: Scores = {}
+  if (!value || typeof value !== 'object') return out
+  for (const key of QUALITY_KEYS) {
+    const n = (value as Record<string, unknown>)[key]
+    if (typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 5) out[key] = n
+  }
+  return out
+}
+
+const scoresOf = (row: Record<string, unknown>): Scores => {
+  const out: Scores = {}
+  for (const key of QUALITY_KEYS) if (typeof row[key] === 'number') out[key] = row[key] as number
+  return out
+}
+
+// Grava (ou troca) a avaliação de uma pessoa para um local.
+const saveRating = (env: Env, placeId: string, userId: string, scores: Scores, at: number) =>
+  env.DB.prepare(
+    `INSERT INTO ratings (place_id, user_id, ${QUALITY_COLUMNS}, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (place_id, user_id) DO UPDATE SET
+       ${QUALITY_KEYS.map((k) => `${k} = excluded.${k}`).join(', ')}, updated_at = excluded.updated_at`,
+  ).bind(placeId, userId, ...QUALITY_KEYS.map((k) => scores[k] ?? null), at, at)
+
+async function ratePlace(req: Request, env: Env, user: User) {
+  if (needsConfirmation(env, user)) fail(403, CONFIRM_FIRST)
+  const data = await body(req)
+  const placeId = text(data.placeId, 60)
+  const scores = readScores(data.scores)
+  if (!OSM_PLACE_ID.test(placeId)) {
+    const place = await env.DB.prepare('SELECT user_id, status FROM places WHERE id = ?').bind(placeId).first<{ user_id: string; status: string }>()
+    if (!place || place.status === 'rejected' || (place.status === 'pending' && place.user_id !== user.id && !user.admin))
+      return fail(404, 'Local não encontrado.')
+  }
+  // Sem nenhuma nota, a avaliação da pessoa é retirada.
+  if (Object.keys(scores).length === 0) {
+    await env.DB.prepare('DELETE FROM ratings WHERE place_id = ? AND user_id = ?').bind(placeId, user.id).run()
+    return json({ ok: true })
+  }
+  if (!user.admin && !(await allow(env, `rate:${user.id}`, DAY, RULES.ratingsPerDay))) fail(429, 'Você chegou ao limite de avaliações de hoje. Volte amanhã.')
+  await saveRating(env, placeId, user.id, scores, Date.now()).run()
+  return json({ ok: true })
+}
+
+const round1 = (n: number) => Math.round(n * 10) / 10
+
 async function listPlaces(env: Env, me: User | null) {
   const mine = me?.id ?? ''
-  const [places, photos] = await env.DB.batch<Record<string, unknown>>([
+  const [places, photos, ratings, myRatings] = await env.DB.batch<Record<string, unknown>>([
     env.DB.prepare(
       `SELECT p.*, u.name AS author FROM places p JOIN users u ON u.id = p.user_id
        WHERE p.status = 'approved' OR p.user_id = ? ORDER BY p.created_at DESC`,
@@ -573,11 +638,38 @@ async function listPlaces(env: Env, me: User | null) {
       `SELECT id, place_id, user_id, status FROM photos
        WHERE status = 'approved' OR user_id = ? ORDER BY created_at`,
     ).bind(mine),
+    // Avaliações de locais que ainda esperam aprovação (ou foram recusados) só quem enviou vê.
+    env.DB.prepare(
+      `SELECT r.place_id, COUNT(*) AS n, ${QUALITY_KEYS.map((k) => `AVG(r.${k}) AS ${k}`).join(', ')}
+       FROM ratings r LEFT JOIN places p ON p.id = r.place_id
+       WHERE p.id IS NULL OR p.status = 'approved' OR p.user_id = ? GROUP BY r.place_id`,
+    ).bind(mine),
+    env.DB.prepare(`SELECT place_id, ${QUALITY_COLUMNS} FROM ratings WHERE user_id = ?`).bind(mine),
   ])
+  const mineBy = new Map(myRatings.results.map((r) => [r.place_id as string, scoresOf(r)]))
   return json({
     places: (places.results as unknown as PlaceRow[]).map((r) => placeOut(r, me)),
     photos: photos.results.map((r) => ({ id: r.id, placeId: r.place_id, status: r.status, mine: r.user_id === mine })),
+    ratings: ratings.results.map((r) => {
+      const avg = scoresOf(r)
+      const values = Object.values(avg)
+      for (const key of QUALITY_KEYS) if (avg[key] != null) avg[key] = round1(avg[key])
+      return {
+        placeId: r.place_id,
+        count: r.n,
+        overall: round1(values.reduce((a, b) => a + b, 0) / values.length),
+        avg,
+        ...(mineBy.has(r.place_id as string) ? { mine: mineBy.get(r.place_id as string) } : null),
+      }
+    }),
   })
+}
+
+// Valor em centavos, opcional. Vazio (ou zero) fica sem valor.
+function price(value: unknown, what: string): number | null {
+  if (value == null || value === '' || value === 0) return null
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > MAX_PRICE_CENTS) return fail(400, `Confira o valor ${what}.`)
+  return value
 }
 
 const CONFIRM_FIRST = 'Confirme seu e-mail para enviar. O link está na sua caixa de entrada; dá para pedir outro na aba Conta.'
@@ -598,6 +690,11 @@ async function createPlace(req: Request, env: Env, user: User, url: URL, ctx: Ex
   if (!(lat > -35 && lat < 6.5 && lng > -75 && lng < -32)) fail(400, 'A posição no mapa precisa estar no Brasil.')
   const photos = decodePhotos(data.photos)
   if (RULES.requirePhoto && photos.length === 0) fail(400, 'Adicione pelo menos uma foto do local.')
+  // Valores só em academia paga, e mesmo nela são opcionais.
+  const paid = isPaid(type as PlaceType)
+  const priceDay = paid ? price(data.priceDay, 'da diária') : null
+  const priceMonth = paid ? price(data.priceMonth, 'da mensalidade') : null
+  const scores = readScores(data.scores)
   await checkDaily(env, user, 'places', 1)
 
   const id = 'c-' + randomHex(8)
@@ -605,8 +702,8 @@ async function createPlace(req: Request, env: Env, user: User, url: URL, ctx: Ex
   const now = Date.now()
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO places (id, user_id, name, address, city, neighborhood, state, type, lat, lng, features, notes, status, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO places (id, user_id, name, address, city, neighborhood, state, type, lat, lng, features, notes, price_day, price_month, status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(
       id,
       user.id,
@@ -620,10 +717,13 @@ async function createPlace(req: Request, env: Env, user: User, url: URL, ctx: Ex
       lng,
       JSON.stringify(features),
       text(data.notes, 500),
+      priceDay,
+      priceMonth,
       status,
       now,
     ),
     ...photos.map((bytes, i) => insertPhoto(env, id, user, status, now + i, bytes)),
+    ...(Object.keys(scores).length ? [saveRating(env, id, user.id, scores, now)] : []),
   ])
   if (status === 'pending') ctx.waitUntil(notifyPending(env, url))
   return json({ id, status }, 201)
@@ -673,6 +773,7 @@ async function removePlace(env: Env, id: string, user: User) {
   if (!place || (place.user_id !== user.id && !user.admin)) return fail(404, 'Local não encontrado.')
   await env.DB.batch([
     env.DB.prepare('DELETE FROM photos WHERE place_id = ?').bind(id),
+    env.DB.prepare('DELETE FROM ratings WHERE place_id = ?').bind(id),
     env.DB.prepare('DELETE FROM places WHERE id = ?').bind(id),
   ])
   return json({ ok: true })
@@ -688,7 +789,7 @@ async function removePhoto(env: Env, id: string, user: User) {
 // ---------- Aprovação (só administradores) ----------
 
 async function pending(env: Env, me: User) {
-  const [places, photos] = await env.DB.batch<Record<string, unknown>>([
+  const [places, photos, scores] = await env.DB.batch<Record<string, unknown>>([
     env.DB.prepare(
       `SELECT p.*, u.name AS author, u.email AS author_email FROM places p JOIN users u ON u.id = p.user_id
        WHERE p.status = 'pending' ORDER BY p.created_at`,
@@ -698,13 +799,19 @@ async function pending(env: Env, me: User) {
        FROM photos f JOIN users u ON u.id = f.user_id LEFT JOIN places p ON p.id = f.place_id
        WHERE f.status = 'pending' ORDER BY f.created_at`,
     ),
+    env.DB.prepare(
+      `SELECT r.place_id, ${QUALITY_KEYS.map((k) => `r.${k}`).join(', ')} FROM ratings r
+       JOIN places p ON p.id = r.place_id AND p.user_id = r.user_id WHERE p.status = 'pending'`,
+    ),
   ])
+  const scoresBy = new Map(scores.results.map((r) => [r.place_id as string, scoresOf(r)]))
   const rows = places.results as unknown as PlaceRow[]
   const pendingPlaces = new Set(rows.map((r) => r.id))
   return json({
     places: rows.map((r) => ({
       ...placeOut(r, me),
       authorEmail: r.author_email,
+      scores: scoresBy.get(r.id) ?? null,
       photoIds: photos.results.filter((f) => f.place_id === r.id).map((f) => f.id),
     })),
     // Fotos avulsas: enviadas para locais que já estão no mapa.
@@ -801,6 +908,7 @@ async function api(req: Request, env: Env, url: URL, ctx: ExecutionContext): Pro
   if (method === 'POST' && path === '/auth/verify/resend') return resendConfirmation(env, url, user)
   if (method === 'POST' && path === '/places') return createPlace(req, env, user, url, ctx)
   if (method === 'POST' && path === '/photos') return addPhotos(req, env, user, url, ctx)
+  if (method === 'POST' && path === '/ratings') return ratePlace(req, env, user)
   const placeId = path.match(/^\/places\/(c-[0-9a-f]{16})$/)?.[1]
   if (method === 'DELETE' && placeId) return removePlace(env, placeId, user)
   if (method === 'DELETE' && photoId) return removePhoto(env, photoId, user)

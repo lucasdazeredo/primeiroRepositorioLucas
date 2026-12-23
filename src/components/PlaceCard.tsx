@@ -1,6 +1,7 @@
 import { distanceKm, formatDistance, timeAgo, type LatLng } from '../geo'
-import { cityLabel, featureLabel, typeLabel, type Place } from '../types'
+import { cityLabel, featureLabel, formatPrice, isPaid, typeLabel, type Place } from '../types'
 import { Icon } from './Icons'
+import { QualityChip } from './Quality'
 
 export function statusText(p: Place) {
   if (p.confirmedAt) return `Confirmado ${timeAgo(p.confirmedAt)}`
@@ -28,6 +29,14 @@ export default function PlaceCard({ place, userPos }: { place: Place; userPos: L
   const where = whereText(place)
   const tags = place.features.slice(0, MAX_TAGS)
   const more = place.features.length - tags.length
+  // Academia paga: o valor mais útil para quem está de passagem é a diária.
+  const paid = !isPaid(place.type)
+    ? ''
+    : place.priceDay != null
+      ? `Diária ${formatPrice(place.priceDay)}`
+      : place.priceMonth != null
+        ? `Mensal ${formatPrice(place.priceMonth)}`
+        : 'Pago'
   return (
     <>
       <div className="card-head">
@@ -44,10 +53,12 @@ export default function PlaceCard({ place, userPos }: { place: Place; userPos: L
       </div>
       <p className="card-meta">
         <span>{typeLabel(place.type)}</span>
+        {place.quality && <QualityChip quality={place.quality} />}
         <Status place={place} />
       </p>
-      {tags.length > 0 && (
+      {(tags.length > 0 || paid) && (
         <div className="tags">
+          {paid && <span className="tag tag-paid">{paid}</span>}
           {tags.map((f) => (
             <span key={f} className="tag">
               {featureLabel(f)}

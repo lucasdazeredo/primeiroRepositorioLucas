@@ -48,7 +48,8 @@ function About() {
       <h1>Sobre o projeto</h1>
       <p className="info-lead">
         O Onde Tem Barra é um mapa gratuito de lugares para treinar calistenia no Brasil: barras fixas, paralelas e
-        praças com equipamento, organizados por cidade e bairro.
+        praças com equipamento, organizados por cidade e bairro. Academias pagas que têm equipamento para calistenia
+        também entram, sempre identificadas como pagas.
       </p>
 
       <h2>Por que ele existe</h2>
@@ -114,7 +115,7 @@ function Terms() {
 
       <h2>1. O que é o Onde Tem Barra</h2>
       <p>
-        É um guia colaborativo e gratuito de locais públicos para treinar calistenia no Brasil. O serviço é mantido por{' '}
+        É um guia colaborativo e gratuito de locais para treinar calistenia no Brasil: espaços públicos e academias pagas com equipamento para calistenia. O serviço é mantido por{' '}
         <Responsavel /> (“nós”).
       </p>
 
@@ -143,7 +144,11 @@ function Terms() {
           a foto mostra o lugar e o equipamento, sem expor pessoas que possam ser identificadas, principalmente
           crianças;
         </li>
-        <li>o local é público ou aberto ao público, e não uma área particular.</li>
+        <li>
+          o local é público ou aberto ao público (uma academia paga que recebe qualquer pessoa vale), e não uma área
+          particular;
+        </li>
+        <li>as avaliações de qualidade e os valores que você informa refletem o que você viu no local.</li>
       </ul>
       <p>
         O que você envia continua sendo seu. Você nos dá uma autorização gratuita, sem exclusividade e por tempo
@@ -276,8 +281,12 @@ function Privacy() {
       <h3>Se você envia locais e fotos</h3>
       <ul>
         <li>
-          <b>Locais.</b> Nome, endereço, posição no mapa, equipamentos e observações que você escrever, com a data do
-          envio e a ligação com a sua conta.
+          <b>Locais.</b> Nome, endereço, posição no mapa, equipamentos, observações e, em academias pagas, os valores
+          que você informar, com a data do envio e a ligação com a sua conta.
+        </li>
+        <li>
+          <b>Avaliações de qualidade.</b> As notas que você dá a um local, ligadas à sua conta para você poder mudá-las.
+          Para os outros aparece só a média das notas, sem o seu nome.
         </li>
         <li>
           <b>Fotos.</b> As fotos são reduzidas no seu aparelho antes do envio. Nesse processo, os dados escondidos do

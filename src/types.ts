@@ -5,6 +5,7 @@ export type PlaceType =
   | 'praca'
   | 'praia'
   | 'improvisado'
+  | 'academia_paga'
 
 export const PLACE_TYPES: { key: PlaceType; label: string }[] = [
   { key: 'calistenia', label: 'Parque de calistenia' },
@@ -13,7 +14,11 @@ export const PLACE_TYPES: { key: PlaceType; label: string }[] = [
   { key: 'praca', label: 'Praça ou parque' },
   { key: 'praia', label: 'Praia' },
   { key: 'improvisado', label: 'Improvisado' },
+  { key: 'academia_paga', label: 'Academia paga' },
 ]
+
+// Academia particular com equipamento para calistenia: é o único tipo que cobra para treinar.
+export const isPaid = (type: PlaceType) => type === 'academia_paga'
 
 export type Feature =
   | 'barra_fixa'
@@ -47,6 +52,49 @@ export const FEATURES = [...EQUIPMENT, ...CONDITIONS]
 
 export const featureLabel = (k: Feature) => FEATURES.find((f) => f.key === k)?.label ?? k
 export const typeLabel = (k: PlaceType) => PLACE_TYPES.find((t) => t.key === k)?.label ?? k
+
+// Qualidade do local: cada pessoa com conta dá uma nota de 1 a 5 em cada item, e o app
+// mostra a média. Os itens são opcionais; vale avaliar só o que a pessoa conhece.
+export type QualityKey = 'equipamentos' | 'conservacao' | 'limpeza' | 'seguranca'
+
+export const QUALITY: { key: QualityKey; label: string; hint: string }[] = [
+  { key: 'equipamentos', label: 'Estado dos equipamentos', hint: 'Barras firmes, sem ferrugem, nada quebrado' },
+  { key: 'conservacao', label: 'Conservação do espaço', hint: 'Piso, pintura e manutenção do lugar' },
+  { key: 'limpeza', label: 'Limpeza', hint: 'Lixo, mato e sujeira' },
+  { key: 'seguranca', label: 'Segurança', hint: 'Movimento, iluminação e sensação de segurança' },
+]
+
+export const SCORE_LABELS = ['Péssimo', 'Ruim', 'Regular', 'Bom', 'Ótimo'] as const
+// Nome da nota para uma média: 4,4 é "Bom", 4,5 já é "Ótimo".
+export const scoreLabel = (score: number) => SCORE_LABELS[Math.min(5, Math.max(1, Math.round(score))) - 1]
+
+export type Scores = Partial<Record<QualityKey, number>>
+
+export interface Quality {
+  // Quantas pessoas avaliaram o local.
+  count: number
+  // Média de todos os itens avaliados, de 1 a 5.
+  overall: number
+  // Média de cada item (só os que alguém avaliou).
+  avg: Scores
+  // A avaliação de quem está logado neste aparelho.
+  mine?: Scores
+}
+
+// Valores em centavos, para não haver erro de arredondamento.
+export const formatPrice = (cents: number) =>
+  (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: cents % 100 ? 2 : 0 })
+
+// "25", "25,5", "R$ 1.200,00" viram centavos. Vazio vira null; texto que não é valor, NaN.
+export function parsePrice(text: string): number | null {
+  const clean = text.replace(/r\$/i, '').replace(/\s/g, '')
+  if (!clean) return null
+  if (!/^\d{1,3}(\.\d{3})*(,\d{1,2})?$|^\d+([.,]\d{1,2})?$/.test(clean)) return NaN
+  const normal = /,/.test(clean) ? clean.replace(/\./g, '').replace(',', '.') : /^\d{1,3}(\.\d{3})+$/.test(clean) ? clean.replace(/\./g, '') : clean
+  return Math.round(Number(normal) * 100)
+}
+
+export const MAX_PRICE_CENTS = 10_000_00
 
 export interface Report {
   id: string
@@ -100,6 +148,11 @@ export interface Place {
   author?: string
   // Fotos desta pessoa neste local que ainda esperam aprovação.
   pendingPhotos?: number
+  // Só em academia paga, em centavos. Os dois são opcionais.
+  priceDay?: number
+  priceMonth?: number
+  // Avaliações da comunidade (vêm do banco compartilhado).
+  quality?: Quality
 }
 
 export const NO_CITY = 'Cidade não identificada'

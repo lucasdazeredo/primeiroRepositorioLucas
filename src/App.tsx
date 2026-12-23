@@ -12,7 +12,7 @@ import { directionsUrl, distanceKm, locate, timeAgo, type LatLng } from './geo'
 import { fetchOsmPlaces, fixOsmNames } from './osm'
 import { addPlaces, backfillCities, hasOsmId, useLoaded, usePlaces } from './store'
 import { onWikiPhotoError, wikiPhotoUrl } from './wikiPhoto'
-import { cityLabel, neighborhoodLabel, type Feature, type Place } from './types'
+import { cityLabel, isPaid, neighborhoodLabel, type Feature, type Place } from './types'
 
 type Route =
   | { name: 'home' }
@@ -45,6 +45,7 @@ export default function App() {
   const session = useSession()
   const [route, setRoute] = useState<Route>(() => parseRoute(window.location.hash))
   const [filters, setFilters] = useState<Feature[]>([])
+  const [freeOnly, setFreeOnly] = useState(false)
   const [city, setCity] = useState('')
   const [hood, setHood] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -99,9 +100,10 @@ export default function App() {
         (p) =>
           (!activeCity || cityLabel(p) === activeCity) &&
           (!activeHood || neighborhoodLabel(p) === activeHood) &&
+          (!freeOnly || !isPaid(p.type)) &&
           filters.every((f) => p.features.includes(f)),
       ),
-    [places, filters, activeCity, activeHood],
+    [places, filters, freeOnly, activeCity, activeHood],
   )
 
   // Cidade escolhida na página de entrada: o mapa ainda não existe, então o
@@ -196,6 +198,7 @@ export default function App() {
           onClose={() => go('/mapa')}
           onCreated={(id) => {
             setFilters([])
+            setFreeOnly(false)
             setCity('')
             setHood('')
             setSelectedId(id)
@@ -259,7 +262,7 @@ export default function App() {
               </span>
             </div>
             {places.length > 0 && areaFilter}
-            <Filters active={filters} onChange={setFilters} />
+            <Filters active={filters} onChange={setFilters} freeOnly={freeOnly} onFreeOnly={setFreeOnly} />
           </div>
 
           {!selected && places.length > 0 && (
@@ -323,6 +326,8 @@ export default function App() {
           userPos={userPos}
           filters={filters}
           setFilters={setFilters}
+          freeOnly={freeOnly}
+          setFreeOnly={setFreeOnly}
           areaFilter={areaFilter}
         />
       )}
@@ -395,6 +400,8 @@ function ListPage({
   userPos,
   filters,
   setFilters,
+  freeOnly,
+  setFreeOnly,
   areaFilter,
 }: {
   places: Place[]
@@ -402,6 +409,8 @@ function ListPage({
   userPos: LatLng | null
   filters: Feature[]
   setFilters(f: Feature[]): void
+  freeOnly: boolean
+  setFreeOnly(v: boolean): void
   areaFilter: React.ReactNode
 }) {
   // Com a localização: do mais perto para o mais longe. Sem ela: por cidade, bairro e nome.
@@ -451,7 +460,7 @@ function ListPage({
           </p>
         </header>
         {areaFilter}
-        <Filters active={filters} onChange={setFilters} />
+        <Filters active={filters} onChange={setFilters} freeOnly={freeOnly} onFreeOnly={setFreeOnly} />
         {sorted.length === 0 ? (
           <div className="empty">
             <Logo size={40} color="#0b7a48" />

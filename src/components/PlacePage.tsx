@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react'
-import { createPlace, deleteSharedPhoto, deleteSharedPlace, isSharedPhoto, sharedPhotoId, uploadPhotos, useSession } from '../api'
+import { createPlace, deleteSharedPhoto, deleteSharedPlace, isSharedPhoto, ratePlace, sharedPhotoId, uploadPhotos, useSession } from '../api'
 import { directionsUrl, distanceKm, formatDistance, mapsUrl, timeAgo, type LatLng } from '../geo'
 import { compressPhoto } from '../photo'
 import { sharedKey } from '../shared'
 import { loadShared, newId, removePlace, updatePlace } from '../store'
 import { onWikiPhotoError, wikiPhotoCredit, wikiPhotoPage, wikiPhotoUrl, type WikiCredit } from '../wikiPhoto'
-import { CONDITIONS, EQUIPMENT, typeLabel, type Place } from '../types'
+import { CONDITIONS, EQUIPMENT, formatPrice, isPaid, typeLabel, type Place, type Scores } from '../types'
 import { Icon, Logo } from './Icons'
 import { usePhotoInputs } from './PhotoInputs'
 import { Status, whereText } from './PlaceCard'
+import { QualityInput, QualitySummary } from './Quality'
 
 interface Props {
   place: Place
@@ -72,6 +73,30 @@ export default function PlacePage({ place, userPos, onBack, toast }: Props) {
     }
   }
 
+  // Avaliação de qualidade de quem está logado: aberta para preencher ou trocar.
+  const [rating, setRating] = useState<Scores | null>(null)
+  const [savingRating, setSavingRating] = useState(false)
+  const myRating = place.quality?.mine
+  const openRating = () => {
+    if (user && !user.mustConfirm) return setRating(myRating ?? {})
+    toast(user ? 'Confirme seu e-mail para avaliar. O link está na aba Conta.' : 'Entre na sua conta para avaliar.')
+    window.location.hash = '/conta'
+  }
+  const saveRating = async () => {
+    if (!rating) return
+    setSavingRating(true)
+    try {
+      await ratePlace(sharedKey(place), rating)
+      await loadShared()
+      setRating(null)
+      toast(Object.keys(rating).length ? 'Avaliação publicada. Obrigado!' : 'Avaliação retirada.')
+    } catch (e) {
+      toast((e as Error).message)
+    } finally {
+      setSavingRating(false)
+    }
+  }
+
   const photoInputs = usePhotoInputs(addPhotos)
   // As fotos vão para o banco compartilhado, então é preciso ter conta antes de escolher a foto.
   const withAccount = (open: () => void) => () => {
@@ -103,6 +128,8 @@ export default function PlacePage({ place, userPos, onBack, toast }: Props) {
         features: place.features,
         notes: place.notes,
         photos,
+        priceDay: place.priceDay,
+        priceMonth: place.priceMonth,
       })
       await loadShared()
       await removePlace(place.id)
@@ -212,7 +239,7 @@ export default function PlacePage({ place, userPos, onBack, toast }: Props) {
               <span>Aguardando aprovação. Por enquanto só você vê este local; ele entra no mapa de todos depois da conferência.</span>
             </p>
           )}
-          <span className="badge">{typeLabel(place.type)}</span>
+          <span className={`badge${isPaid(place.type) ? ' badge-paid' : ''}`}>{typeLabel(place.type)}</span>
           <h1>{place.name}</h1>
           {(place.address || where) && (
             <p className="place-where">
@@ -295,6 +322,67 @@ export default function PlacePage({ place, userPos, onBack, toast }: Props) {
                 ))}
               </div>
             </>
+          )}
+        </section>
+
+        {isPaid(place.type) && (
+          <section className="card">
+            <h2>Valores</h2>
+            {place.priceDay != null || place.priceMonth != null ? (
+              <>
+                <dl className="prices">
+                  {place.priceDay != null && (
+                    <div>
+                      <dt>Diária</dt>
+                      <dd>{formatPrice(place.priceDay)}</dd>
+                    </div>
+                  )}
+                  {place.priceMonth != null && (
+                    <div>
+                      <dt>Mensalidade</dt>
+                      <dd>{formatPrice(place.priceMonth)}</dd>
+                    </div>
+                  )}
+                </dl>
+                <p className="small muted">
+                  Informados por quem cadastrou, {timeAgo(place.createdAt)}. Podem ter mudado: confirme com a academia.
+                </p>
+              </>
+            ) : (
+              <p className="muted">Academia paga. Os valores não foram informados; consulte a academia.</p>
+            )}
+          </section>
+        )}
+
+        <section className="card">
+          <h2>Qualidade</h2>
+          {place.quality ? (
+            <QualitySummary quality={place.quality} />
+          ) : (
+            <p className="muted">Ninguém avaliou este local ainda. Como estão os equipamentos e a conservação?</p>
+          )}
+          {localOnly ? (
+            <p className="small muted">Envie o local para todos para ele poder ser avaliado.</p>
+          ) : rating ? (
+            <>
+              <QualityInput value={rating} onChange={setRating} />
+              <div className="grid-2">
+                <button className="btn btn-line" onClick={() => setRating(null)} disabled={savingRating}>
+                  Cancelar
+                </button>
+                <button
+                  className="btn btn-dark"
+                  onClick={saveRating}
+                  disabled={savingRating || (!myRating && Object.keys(rating).length === 0)}
+                >
+                  {savingRating ? 'Salvando…' : Object.keys(rating).length === 0 && myRating ? 'Retirar avaliação' : 'Salvar avaliação'}
+                </button>
+              </div>
+            </>
+          ) : (
+            <button className="btn btn-soft" onClick={openRating}>
+              {myRating ? 'Mudar minha avaliação' : 'Avaliar este local'}
+            </button>
           )}
         </section>
 

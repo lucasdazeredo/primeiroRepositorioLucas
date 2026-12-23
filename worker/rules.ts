@@ -14,6 +14,8 @@ export const RULES = {
   // Limites por pessoa, por dia (não valem para administradores).
   placesPerDay: 20,
   photosPerDay: 60,
+  // Avaliações de qualidade (novas ou alteradas).
+  ratingsPerDay: 60,
 }
 
 export type Rules = Pick<typeof RULES, 'requirePhoto' | 'requireApproval' | 'maxPhotosPerUpload'>
