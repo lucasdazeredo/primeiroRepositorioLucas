@@ -517,7 +517,7 @@ function Queue({ toast }: { toast(msg: string): void }) {
         <p className="muted">Carregando…</p>
       ) : total === 0 ? (
         <div className="empty">
-          <Logo size={32} color="#0C3B2E" />
+          <Logo size={32} />
           <p className="muted">Nada para aprovar agora.</p>
         </div>
       ) : (

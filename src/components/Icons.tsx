@@ -1,6 +1,8 @@
-// Símbolo da marca: uma barra fixa vista de frente.
-const GLYPH = (c: string) =>
-  `<path d="M2.5 7H29.500M8.500 7V33.500M23.500 7V33.500" stroke="${c}" stroke-width="4" stroke-linecap="round" fill="none"/>`
+// Símbolo da marca: uma pessoa no alto da barra fixa, recortada num bloco laranja.
+const BRAND_BG = '#FF5A1F'
+const BRAND_INK = '#16181A'
+export const brandFigure = (c: string) =>
+  `<g transform="translate(0 6)"><path d="M33 45Q50 38 67 45L61 104H39Z" fill="${c}" stroke="${c}" stroke-width="6" stroke-linejoin="round"/><path d="M21 33L18 60L37 46M79 33L82 60L63 46" fill="none" stroke="${c}" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/><circle cx="50" cy="20" r="10.5" fill="${c}"/><path d="M5 33H95" stroke="${c}" stroke-width="7" stroke-linecap="round"/></g>`
 
 // Marcador do mapa: gota com contorno branco e uma barra fixa desenhada dentro.
 export const pinSvg = (fill: string, glyph: string) =>
@@ -21,15 +23,25 @@ export function Pin({ size = 36 }: { size?: number }) {
   )
 }
 
-export function Logo({ size = 28, color = '#0C3B2E' }: { size?: number; color?: string }) {
+export function Logo({ size = 28 }: { size?: number }) {
   return (
     <svg
       width={size}
-      height={Math.round(size * 1.1875)}
-      viewBox="0 0 32 38"
+      height={size}
+      viewBox="0 0 100 100"
       aria-hidden="true"
-      dangerouslySetInnerHTML={{ __html: GLYPH(color) }}
+      style={{ flex: 'none', borderRadius: '23%', background: BRAND_BG }}
+      dangerouslySetInnerHTML={{ __html: brandFigure(BRAND_INK) }}
     />
+  )
+}
+
+// Nome da marca, sempre escrito do mesmo jeito.
+export function Wordmark() {
+  return (
+    <span className="wordmark">
+      ondetem<b>barra</b>
+    </span>
   )
 }
 

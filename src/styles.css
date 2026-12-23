@@ -93,8 +93,8 @@ button:disabled { opacity: 0.5; cursor: default; }
   display: flex; align-items: center; gap: 10px; height: 54px; padding: 0 8px 0 18px;
   background: #fff; border-radius: 27px; box-shadow: var(--shadow-2);
 }
-.wordmark { font: 800 18px/1 'Bricolage Grotesque', sans-serif; letter-spacing: -0.035em; color: var(--mata); flex: 1; white-space: nowrap; }
-.wordmark b { font-weight: inherit; }
+.wordmark { font: 300 18px/1 'Sora', sans-serif; letter-spacing: -0.045em; color: #16181a; flex: 1; white-space: nowrap; }
+.wordmark b { font-weight: 800; }
 .count { font-size: 13px; font-weight: 700; color: var(--mata); background: var(--grama); border-radius: 999px; padding: 10px 14px; white-space: nowrap; }
 .area-filter { display: flex; gap: 8px; }
 .area-select {

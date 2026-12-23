@@ -3,7 +3,7 @@ import capa from '../assets/capa.webp'
 import capaPequena from '../assets/capa-960.webp'
 import { cityLabel, featureLabel, NO_CITY, type Place } from '../types'
 import { onWikiPhotoError, wikiPhotoUrl } from '../wikiPhoto'
-import { Icon, Logo } from './Icons'
+import { Icon, Logo, Wordmark } from './Icons'
 import { InfoLinks } from './InfoPages'
 import { InstallButton, InstallSection } from './Install'
 
@@ -57,8 +57,8 @@ export default function Landing({ total, cities, featured, onPickCity }: Props) 
       <header className="lp-top">
         <div className="lp-wrap lp-top-row">
           <a className="lp-brand" href="#/" aria-label="Onde Tem Barra">
-            <Logo size={22} />
-            <span className="wordmark">onde tem barra</span>
+            <Logo size={30} />
+            <Wordmark />
           </a>
           <nav className="lp-nav" aria-label="Principal">
             <a href="#/lista">Cidades</a>
@@ -244,8 +244,8 @@ export default function Landing({ total, cities, featured, onPickCity }: Props) 
       <footer className="lp-foot">
         <div className="lp-wrap lp-foot-row">
           <span className="lp-brand">
-            <Logo size={19} />
-            <span className="wordmark">onde tem barra</span>
+            <Logo size={24} />
+            <Wordmark />
           </span>
           <InfoLinks />
         </div>
