@@ -53,6 +53,7 @@ Para ligar a vista da rua, crie uma conta gratuita em mapillary.com, registre um
 
 - `src/App.tsx`: telas de mapa, lista e novidades, e a navegação.
 - `src/components/Landing.tsx`: página de entrada do site.
+- `src/components/InfoPages.tsx`: páginas Sobre (`#/sobre`), Termos de uso (`#/termos`), Política de privacidade (`#/privacidade`) e Contato (`#/contato`). O nome do responsável e o e-mail público ficam em `src/siteInfo.ts`. `src/Root.tsx` escolhe entre essas páginas e o app.
 - `src/components/`: mapa, filtros, página do local e formulário de cadastro.
 - `src/store.ts`: armazenamento dos locais.
 - `src/baseList.ts` e `src/baseMerge.ts`: a lista de locais que vem com o app e como ela convive com os locais do aparelho.

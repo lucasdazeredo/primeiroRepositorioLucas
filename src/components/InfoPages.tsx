@@ -466,7 +466,9 @@ const CONTENT: Record<InfoPage, () => ReactNode> = { about: About, terms: Terms,
 
 export default function InfoPages({ page }: { page: InfoPage }) {
   // Ao trocar de página pelos links do rodapé, volta para o topo do texto.
-  useEffect(() => window.scrollTo(0, 0), [page])
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [page])
   const Content = CONTENT[page]
 
   return (
