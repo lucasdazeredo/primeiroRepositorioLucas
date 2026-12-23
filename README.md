@@ -94,6 +94,7 @@ Quem já tem locais no aparelho não perde nada: um local importado antes contin
 
 - `src/App.tsx`: telas de mapa, lista e novidades, e a navegação.
 - `src/components/Landing.tsx`: página de entrada do site.
+- `src/components/InfoPages.tsx`: páginas Sobre (`#/sobre`), Termos de uso (`#/termos`), Política de privacidade (`#/privacidade`) e Contato (`#/contato`). O nome do responsável e o e-mail público ficam em `src/siteInfo.ts`. `src/Root.tsx` escolhe entre essas páginas e o app.
 - `src/components/`: mapa, filtros, página do local e formulário de cadastro.
 - `src/store.ts`: junta a lista pronta, os locais do aparelho e os do banco compartilhado.
 - `src/api.ts` e `src/shared.ts`: conversa com o servidor (conta, locais e fotos compartilhados).
