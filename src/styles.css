@@ -205,7 +205,8 @@ textarea { resize: vertical; display: block; }
 .photo-count { position: absolute; right: 12px; bottom: 12px; background: rgba(15, 61, 46, 0.85); color: #fff; font-size: 12.5px; font-weight: 600; border-radius: 8px; padding: 4px 9px; }
 .place-where { display: flex; gap: 8px; color: var(--folha); }
 .place-where svg { flex-shrink: 0; margin-top: 2px; }
-.place-where > span { display: flex; flex-direction: column; gap: 1px; color: var(--ink); }
+.place-where > a { display: flex; flex-direction: column; gap: 1px; color: var(--ink); }
+.place-where > a > :first-child { text-decoration: underline; text-decoration-color: var(--folha); text-underline-offset: 3px; }
 .status-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .status-row .muted { font-size: 13px; }
 .checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
