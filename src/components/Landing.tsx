@@ -3,6 +3,7 @@ import telaMapa from '../assets/tela-mapa.webp'
 import { NO_CITY } from '../types'
 import { Icon, Logo, type IconName } from './Icons'
 import { InfoLinks } from './InfoPages'
+import { InstallButton, InstallSection } from './Install'
 
 interface Props {
   total: number
@@ -80,6 +81,7 @@ export default function Landing({ total, cities, onPickCity }: Props) {
                 <a className="btn btn-primary big" href="#/mapa">
                   <Icon name="map" size={20} /> Abrir o mapa
                 </a>
+                <InstallButton />
                 {named.length > 0 && (
                   <select
                     className="lp-city"
@@ -178,6 +180,8 @@ export default function Landing({ total, cities, onPickCity }: Props) {
             </div>
           </section>
         )}
+
+        <InstallSection />
 
         <section className="lp-section lp-cta">
           <div className="lp-wrap">
