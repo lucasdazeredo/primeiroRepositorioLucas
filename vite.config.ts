@@ -4,11 +4,15 @@ import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
   base: './',
+  // No computador, a API roda à parte (npx wrangler dev) e o site a alcança por aqui.
+  server: { proxy: { '/api': 'http://localhost:8787' } },
   plugins: [
     react(),
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg'],
+      // Endereços da API (como a volta do login com Google) não são páginas do app.
+      workbox: { navigateFallbackDenylist: [/^\/api\//] },
       manifest: {
         name: 'Onde Tem Barra',
         short_name: 'Onde Tem Barra',

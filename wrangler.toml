@@ -1,6 +1,14 @@
-# Publicação no Cloudflare (Workers com arquivos estáticos).
+# Publicação no Cloudflare: um Worker que entrega o site (arquivos estáticos) e
+# atende a API em /api/ (contas, locais e fotos compartilhados).
 name = "ondetembarra"
+main = "worker/index.ts"
 compatibility_date = "2026-12-01"
 
 [assets]
 directory = "./dist"
+binding = "ASSETS"
+
+# Banco de dados (Cloudflare D1). Sem database_id de propósito: o wrangler cria o
+# banco sozinho na primeira publicação e passa a usar o mesmo nas seguintes.
+[[d1_databases]]
+binding = "DB"

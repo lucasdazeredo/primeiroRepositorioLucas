@@ -5,12 +5,23 @@ import 'leaflet/dist/leaflet.css'
 import './styles.css'
 import App from './App'
 import { fixOsmNames } from './osm'
-import { backfillCities, loadPlaces } from './store'
-import { fillStreetPhotos } from './streetView'
+import { refreshSession } from './api'
+import { backfillCities, loadPlaces, loadShared } from './store'
 
-// Primeiro o nome da praça ou parque; depois cidade, bairro e, se faltar nome, a rua;
-// por último, a vista da rua dos locais importados que ainda não têm foto.
-loadPlaces().then(fixOsmNames).then(backfillCities).then(fillStreetPhotos)
+// Conta e locais compartilhados: ao abrir e de novo quando a pessoa volta ao app depois
+// de um tempo, para ela ver o que foi enviado ou aprovado nesse intervalo.
+let sharedAt = 0
+const syncShared = () => {
+  sharedAt = Date.now()
+  refreshSession()
+  loadShared()
+}
+syncShared()
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && Date.now() - sharedAt > 60_000) syncShared()
+})
+// Primeiro o nome da praça ou parque; depois cidade, bairro e, se faltar nome, a rua.
+loadPlaces().then(fixOsmNames).then(backfillCities)
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
