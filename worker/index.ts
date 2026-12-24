@@ -1,7 +1,7 @@
 // Servidor do Onde Tem Barra: contas, locais e fotos compartilhados entre todos os aparelhos.
 // Roda no mesmo Worker do Cloudflare que entrega o site; os dados ficam no banco D1 (DB).
 // Tudo o que não começa com /api/ é o site, entregue pelos arquivos estáticos.
-import { FEATURES, MAX_PRICE_CENTS, PLACE_TYPES, QUALITY, isPaid, type PlaceType, type Scores } from '../src/types'
+import { FEATURES, MAX_PRICE_CENTS, PLACE_TYPES, QUALITY, isPaid, qualityFor, type Feature, type PlaceType, type Scores } from '../src/types'
 import {
   adminMessageMail,
   adminPendingMail,
@@ -78,6 +78,9 @@ const COLUMNS = [
   [`ALTER TABLE users ADD COLUMN blocked INTEGER NOT NULL DEFAULT 0`],
   // Todos os tipos do local, em JSON, quando ele tem mais de um. Vazio nos locais antigos: vale a coluna type.
   [`ALTER TABLE places ADD COLUMN types TEXT`],
+  // Notas dos banheiros, só nos locais que têm banheiro.
+  [`ALTER TABLE ratings ADD COLUMN banheiro_limpeza INTEGER`],
+  [`ALTER TABLE ratings ADD COLUMN banheiro_conservacao INTEGER`],
   // Autor, licença e página de origem de uma foto que veio do Wikimedia Commons, em JSON.
   // Vazio nas fotos enviadas por quem tirou.
   [`ALTER TABLE photos ADD COLUMN credit TEXT`],
@@ -623,11 +626,12 @@ const placeOut = (r: PlaceRow, me: User | null) => ({
 const QUALITY_KEYS = QUALITY.map((q) => q.key)
 const QUALITY_COLUMNS = QUALITY_KEYS.join(', ')
 
-// Notas de 1 a 5; item sem nota (ou com valor inválido) fica de fora.
-function readScores(value: unknown): Scores {
+// Notas de 1 a 5; item sem nota (ou com valor inválido) fica de fora. Com `features`, ficam
+// de fora também os itens que não valem para o local (banheiros onde não há banheiro).
+function readScores(value: unknown, features?: readonly Feature[]): Scores {
   const out: Scores = {}
   if (!value || typeof value !== 'object') return out
-  for (const key of QUALITY_KEYS) {
+  for (const { key } of features ? qualityFor(features) : QUALITY) {
     const n = (value as Record<string, unknown>)[key]
     if (typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 5) out[key] = n
   }
@@ -643,7 +647,7 @@ const scoresOf = (row: Record<string, unknown>): Scores => {
 // Grava (ou troca) a avaliação de uma pessoa para um local.
 const saveRating = (env: Env, placeId: string, userId: string, scores: Scores, at: number) =>
   env.DB.prepare(
-    `INSERT INTO ratings (place_id, user_id, ${QUALITY_COLUMNS}, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO ratings (place_id, user_id, ${QUALITY_COLUMNS}, created_at, updated_at) VALUES (?, ?, ${QUALITY_KEYS.map(() => '?').join(', ')}, ?, ?)
      ON CONFLICT (place_id, user_id) DO UPDATE SET
        ${QUALITY_KEYS.map((k) => `${k} = excluded.${k}`).join(', ')}, updated_at = excluded.updated_at`,
   ).bind(placeId, userId, ...QUALITY_KEYS.map((k) => scores[k] ?? null), at, at)
@@ -652,12 +656,17 @@ async function ratePlace(req: Request, env: Env, user: User) {
   if (needsConfirmation(env, user)) fail(403, CONFIRM_FIRST)
   const data = await body(req)
   const placeId = text(data.placeId, 60)
-  const scores = readScores(data.scores)
+  // Nos locais da lista que vem com o app não se sabe o que existe lá: vale qualquer item.
+  let features: Feature[] | undefined
   if (!OSM_PLACE_ID.test(placeId)) {
-    const place = await env.DB.prepare('SELECT user_id, status FROM places WHERE id = ?').bind(placeId).first<{ user_id: string; status: string }>()
+    const place = await env.DB.prepare('SELECT user_id, status, features FROM places WHERE id = ?')
+      .bind(placeId)
+      .first<{ user_id: string; status: string; features: string }>()
     if (!place || place.status === 'rejected' || (place.status === 'pending' && place.user_id !== user.id && !user.admin))
       return fail(404, 'Local não encontrado.')
+    features = JSON.parse(place.features) as Feature[]
   }
+  const scores = readScores(data.scores, features)
   // Sem nenhuma nota, a avaliação da pessoa é retirada.
   if (Object.keys(scores).length === 0) {
     await env.DB.prepare('DELETE FROM ratings WHERE place_id = ? AND user_id = ?').bind(placeId, user.id).run()
@@ -759,7 +768,7 @@ async function createPlace(req: Request, env: Env, user: User, url: URL, ctx: Ex
   const f = readPlaceFields(data)
   const photos = decodePhotos(data.photos)
   if (RULES.requirePhoto && photos.length === 0) fail(400, 'Adicione pelo menos uma foto do local.')
-  const scores = readScores(data.scores)
+  const scores = readScores(data.scores, JSON.parse(f.features) as Feature[])
   await checkDaily(env, user, 'places', 1)
 
   const id = 'c-' + randomHex(8)

@@ -39,6 +39,8 @@ export type Feature =
   | 'iluminado'
   | 'bebedouro'
   | 'coberto'
+  | 'pista_corrida'
+  | 'banheiro'
 
 export const EQUIPMENT: { key: Feature; label: string }[] = [
   { key: 'barra_fixa', label: 'Barra fixa' },
@@ -54,6 +56,8 @@ export const CONDITIONS: { key: Feature; label: string }[] = [
   { key: 'iluminado', label: 'Iluminado à noite' },
   { key: 'bebedouro', label: 'Bebedouro' },
   { key: 'coberto', label: 'Coberto' },
+  { key: 'pista_corrida', label: 'Pista ou espaço para correr' },
+  { key: 'banheiro', label: 'Banheiros' },
 ]
 
 export const FEATURES = [...EQUIPMENT, ...CONDITIONS]
@@ -64,14 +68,22 @@ export const typesLabel = (p: Typed) => placeTypes(p).map(typeLabel).join(' · '
 
 // Qualidade do local: cada pessoa com conta dá uma nota de 1 a 5 em cada item, e o app
 // mostra a média. Os itens são opcionais; vale avaliar só o que a pessoa conhece.
-export type QualityKey = 'equipamentos' | 'conservacao' | 'limpeza' | 'seguranca'
+export type QualityKey = 'equipamentos' | 'conservacao' | 'limpeza' | 'seguranca' | 'banheiro_limpeza' | 'banheiro_conservacao'
 
-export const QUALITY: { key: QualityKey; label: string; hint: string }[] = [
+// `needs`: o item só faz sentido quando o local tem aquilo (os banheiros, por exemplo).
+export const QUALITY: { key: QualityKey; label: string; hint: string; needs?: Feature }[] = [
   { key: 'equipamentos', label: 'Estado dos equipamentos', hint: 'Barras firmes, sem ferrugem, nada quebrado' },
   { key: 'conservacao', label: 'Conservação do espaço', hint: 'Piso, pintura e manutenção do lugar' },
   { key: 'limpeza', label: 'Limpeza', hint: 'Lixo, mato e sujeira' },
   { key: 'seguranca', label: 'Segurança', hint: 'Movimento, iluminação e sensação de segurança' },
+  { key: 'banheiro_limpeza', label: 'Limpeza dos banheiros', hint: 'Chão, vasos e pias limpos, com papel e sabão', needs: 'banheiro' },
+  { key: 'banheiro_conservacao', label: 'Conservação dos banheiros', hint: 'Portas, trincos, descarga e torneiras funcionando', needs: 'banheiro' },
 ]
+
+// Itens que valem para um local. Nos locais da lista que vem com o app ninguém marca o que
+// existe lá, então `unknown` mantém os itens que dependem de algo (com um aviso na tela).
+export const qualityFor = (features: readonly Feature[], unknown = false) =>
+  QUALITY.filter((q) => !q.needs || unknown || features.includes(q.needs))
 
 export const SCORE_LABELS = ['Péssimo', 'Ruim', 'Regular', 'Bom', 'Ótimo'] as const
 // Nome da nota para uma média: 4,4 é "Bom", 4,5 já é "Ótimo".
