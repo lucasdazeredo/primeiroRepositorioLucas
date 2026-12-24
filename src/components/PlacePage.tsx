@@ -5,7 +5,7 @@ import { compressPhoto } from '../photo'
 import { sharedKey } from '../shared'
 import { loadShared, newId, removePlace, updatePlace } from '../store'
 import { onWikiPhotoError, wikiPhotoCredit, wikiPhotoPage, wikiPhotoUrl, type WikiCredit } from '../wikiPhoto'
-import { CONDITIONS, EQUIPMENT, formatPrice, hasPaidType, isPaid, placeTypes, typeLabel, type Place, type Scores } from '../types'
+import { CONDITIONS, EQUIPMENT, formatPrice, hasPaidType, isPaid, placeTypes, qualityFor, typeLabel, type Place, type Scores } from '../types'
 import { Icon, Logo } from './Icons'
 import { usePhotoInputs } from './PhotoInputs'
 import { Status, whereText } from './PlaceCard'
@@ -38,7 +38,12 @@ export default function PlacePage({ place, userPos, onBack, toast }: Props) {
   }, [wiki])
   const wikiCredit = wiki && credit?.file === wiki.file ? credit.value : null
   const equipment = EQUIPMENT.filter((e) => place.features.includes(e.key))
-  const conditions = CONDITIONS.filter((c) => place.features.includes(c.key))
+  // Nos locais da lista que vem com o app ninguém marca o que existe lá: os banheiros
+  // aparecem quando alguém já deu nota a eles.
+  const fromList = place.source === 'osm'
+  const qualityItems = qualityFor(place.features, fromList)
+  const ratedToilets = fromList && qualityItems.some((q) => q.needs === 'banheiro' && place.quality?.avg[q.key] != null)
+  const conditions = CONDITIONS.filter((c) => place.features.includes(c.key) || (c.key === 'banheiro' && ratedToilets))
 
   const confirm = () => {
     updatePlace(place.id, (p) => ({
@@ -363,7 +368,7 @@ export default function PlacePage({ place, userPos, onBack, toast }: Props) {
         <section className="card">
           <h2>Qualidade</h2>
           {place.quality ? (
-            <QualitySummary quality={place.quality} />
+            <QualitySummary quality={place.quality} items={qualityItems} />
           ) : (
             <p className="muted">Ninguém avaliou este local ainda. Como estão os equipamentos e a conservação?</p>
           )}
@@ -371,7 +376,7 @@ export default function PlacePage({ place, userPos, onBack, toast }: Props) {
             <p className="small muted">Envie o local para todos para ele poder ser avaliado.</p>
           ) : rating ? (
             <>
-              <QualityInput value={rating} onChange={setRating} />
+              <QualityInput value={rating} onChange={setRating} items={qualityItems} has={place.features} />
               <div className="grid-2">
                 <button className="btn btn-line" onClick={() => setRating(null)} disabled={savingRating}>
                   Cancelar
@@ -420,7 +425,7 @@ export default function PlacePage({ place, userPos, onBack, toast }: Props) {
               ))}
             </ul>
           ) : (
-            <p className="muted">Nada informado sobre iluminação, água ou cobertura.</p>
+            <p className="muted">Nada informado sobre iluminação, água, cobertura, banheiros ou espaço para correr.</p>
           )}
         </section>
 

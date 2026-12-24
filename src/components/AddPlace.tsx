@@ -4,7 +4,7 @@ import { geocode, locate, reverseGeocode, type LatLng } from '../geo'
 import { compressPhoto } from '../photo'
 import { createPlace, useSession } from '../api'
 import { loadShared } from '../store'
-import { CONDITIONS, EQUIPMENT, MAX_PRICE_CENTS, PLACE_TYPES, isPaid, parsePrice, sortTypes, type Feature, type PlaceType, type Scores } from '../types'
+import { CONDITIONS, EQUIPMENT, MAX_PRICE_CENTS, PLACE_TYPES, isPaid, parsePrice, qualityFor, sortTypes, type Feature, type PlaceType, type Scores } from '../types'
 import { AuthForm, ConfirmNotice } from './Account'
 import AddressField from './AddressField'
 import { Icon, Pin } from './Icons'
@@ -368,7 +368,7 @@ function AddPlaceForm({ onClose, onCreated, toast }: Props) {
 
         <section className="card">
           <Step n={6} title="Qualidade" hint="Opcional. Como o local está hoje? Avalie só o que você conhece." />
-          <QualityInput value={scores} onChange={setScores} />
+          <QualityInput value={scores} onChange={setScores} items={qualityFor(features)} />
         </section>
       </div>
       <div className="submit-bar">

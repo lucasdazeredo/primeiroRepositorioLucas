@@ -1,4 +1,4 @@
-import { QUALITY, SCORE_LABELS, scoreLabel, type Quality, type Scores } from '../types'
+import { QUALITY, SCORE_LABELS, scoreLabel, type Feature, type Quality, type Scores } from '../types'
 
 const fmt = (n: number) => n.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 
@@ -12,7 +12,7 @@ export function QualityChip({ quality }: { quality: Quality }) {
 }
 
 // Média de cada item, em barras.
-export function QualitySummary({ quality }: { quality: Quality }) {
+export function QualitySummary({ quality, items = QUALITY }: { quality: Quality; items?: typeof QUALITY }) {
   return (
     <div className="stack-8">
       <p className="q-overall">
@@ -25,7 +25,7 @@ export function QualitySummary({ quality }: { quality: Quality }) {
         </span>
       </p>
       <ul className="q-bars">
-        {QUALITY.filter((q) => quality.avg[q.key] != null).map((q) => {
+        {items.filter((q) => quality.avg[q.key] != null).map((q) => {
           const value = quality.avg[q.key]!
           return (
             <li key={q.key}>
@@ -43,13 +43,27 @@ export function QualitySummary({ quality }: { quality: Quality }) {
 }
 
 // Escolha da nota de cada item. Tocar de novo na nota marcada tira a nota.
-export function QualityInput({ value, onChange }: { value: Scores; onChange(next: Scores): void }) {
+// `items` são os itens que valem para o local (ver `qualityFor`); `has` é o que se sabe que
+// existe lá. Item que depende de algo que não se sabe se existe aparece com um aviso.
+export function QualityInput({
+  value,
+  onChange,
+  items = QUALITY,
+  has,
+}: {
+  value: Scores
+  onChange(next: Scores): void
+  items?: typeof QUALITY
+  has?: readonly Feature[]
+}) {
   return (
     <div className="q-input">
-      {QUALITY.map((q) => (
+      {items.map((q) => (
         <div key={q.key} role="radiogroup" aria-label={q.label}>
           <p className="label">{q.label}</p>
-          <p className="small muted">{q.hint}</p>
+          <p className="small muted">
+            {q.needs && has && !has.includes(q.needs) ? `Só avalie se o local tiver. ${q.hint}` : q.hint}
+          </p>
           <div className="q-scale">
             {SCORE_LABELS.map((label, i) => {
               const score = i + 1
