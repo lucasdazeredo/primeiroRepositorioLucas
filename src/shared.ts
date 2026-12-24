@@ -36,6 +36,7 @@ export function withShared(local: Place[], shared: SharedData): Place[] {
         neighborhood: p.neighborhood ?? undefined,
         state: p.state ?? undefined,
         type: p.type,
+        ...(p.types && p.types.length > 1 ? { types: p.types } : null),
         lat: p.lat,
         lng: p.lng,
         features: p.features,

@@ -4,8 +4,9 @@ import { geocode, locate, reverseGeocode, type LatLng } from '../geo'
 import { compressPhoto } from '../photo'
 import { createPlace, useSession } from '../api'
 import { loadShared } from '../store'
-import { CONDITIONS, EQUIPMENT, MAX_PRICE_CENTS, PLACE_TYPES, isPaid, parsePrice, type Feature, type PlaceType, type Scores } from '../types'
+import { CONDITIONS, EQUIPMENT, MAX_PRICE_CENTS, PLACE_TYPES, isPaid, parsePrice, sortTypes, type Feature, type PlaceType, type Scores } from '../types'
 import { AuthForm, ConfirmNotice } from './Account'
+import AddressField from './AddressField'
 import { Icon, Pin } from './Icons'
 import { createBaseMap, lastView } from './MapView'
 import { usePhotoInputs } from './PhotoInputs'
@@ -62,7 +63,9 @@ function AddPlaceForm({ onClose, onCreated, toast }: Props) {
   const [address, setAddress] = useState('')
   const [searching, setSearching] = useState(false)
   const lastSearched = useRef('')
-  const [type, setType] = useState<PlaceType>('academia_ar_livre')
+  // Um local pode ter mais de um tipo. Começa vazio para a pessoa escolher de propósito.
+  const [types, setTypes] = useState<PlaceType[]>([])
+  const paid = types.some(isPaid)
   const [features, setFeatures] = useState<Feature[]>([])
   const [notes, setNotes] = useState('')
   const [priceDay, setPriceDay] = useState('')
@@ -132,6 +135,7 @@ function AddPlaceForm({ onClose, onCreated, toast }: Props) {
 
   const photoInputs = usePhotoInputs(pickPhotos)
 
+  const toggleType = (t: PlaceType) => setTypes((cur) => sortTypes(cur.includes(t) ? cur.filter((k) => k !== t) : [...cur, t]))
   const toggle = (f: Feature) =>
     setFeatures((cur) => (cur.includes(f) ? cur.filter((k) => k !== f) : [...cur, f]))
 
@@ -152,8 +156,12 @@ function AddPlaceForm({ onClose, onCreated, toast }: Props) {
       document.getElementById('photos')?.scrollIntoView({ block: 'center' })
       return
     }
+    if (types.length === 0) {
+      toast('Escolha o tipo de local.')
+      document.getElementById('types')?.scrollIntoView({ block: 'center' })
+      return
+    }
     // Valores da academia paga: opcionais, mas o que for digitado precisa ser um valor.
-    const paid = isPaid(type)
     const prices = { priceDay: paid ? parsePrice(priceDay) : null, priceMonth: paid ? parsePrice(priceMonth) : null }
     for (const [key, id] of [['priceDay', 'price-day'], ['priceMonth', 'price-month']] as const) {
       const v = prices[key]
@@ -173,7 +181,8 @@ function AddPlaceForm({ onClose, onCreated, toast }: Props) {
         city: info?.city ?? undefined,
         neighborhood: info?.neighborhood ?? undefined,
         state: info?.state ?? undefined,
-        type,
+        type: types[0],
+        types,
         lat: pos.current.lat,
         lng: pos.current.lng,
         features,
@@ -225,24 +234,20 @@ function AddPlaceForm({ onClose, onCreated, toast }: Props) {
             Endereço <span className="req">obrigatório</span>
           </label>
           <div className="field-row">
-            <input
+            <AddressField
               id="address"
-              type="text"
               value={address}
-              onChange={(e) => setAddress(e.target.value)}
+              onChange={setAddress}
+              onPick={(found) => {
+                lastSearched.current = found.label
+                map.current?.setView([found.lat, found.lng], 18)
+              }}
+              onEnter={findAddress}
               onBlur={() => {
                 if (address.trim() !== lastSearched.current) findAddress()
               }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault()
-                  findAddress()
-                }
-              }}
+              near={() => pos.current}
               placeholder="Ex.: Av. Beira Rio, 500, Piracicaba"
-              maxLength={160}
-              autoComplete="street-address"
-              required
             />
             <button type="button" className="btn btn-line" onClick={findAddress} disabled={searching || !address.trim()}>
               {searching ? 'Buscando…' : 'Ver no mapa'}
@@ -298,17 +303,17 @@ function AddPlaceForm({ onClose, onCreated, toast }: Props) {
           {photoInputs.inputs}
         </section>
 
-        <section className="card">
-          <Step n={4} title="Tipo de local" />
+        <section className="card" id="types">
+          <Step n={4} title="Tipo de local" hint="Pode marcar mais de um, se o lugar for mais de uma coisa." />
           <div className="grid-2">
             {PLACE_TYPES.map((t) => (
               <label key={t.key} className="option">
-                <input type="radio" name="type" checked={type === t.key} onChange={() => setType(t.key)} />
+                <input type="checkbox" checked={types.includes(t.key)} onChange={() => toggleType(t.key)} />
                 {t.label}
               </label>
             ))}
           </div>
-          {isPaid(type) && (
+          {paid && (
             <>
               <p className="small muted">
                 Academia particular que tem equipamento para calistenia. Se souber os valores, informe: ajuda quem quer

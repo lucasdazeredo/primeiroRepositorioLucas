@@ -17,7 +17,7 @@ import {
 } from '../api'
 import { timeAgo } from '../geo'
 import { loadShared, usePlaces, useShared } from '../store'
-import { QUALITY, SCORE_LABELS, featureLabel, formatPrice, typeLabel } from '../types'
+import { QUALITY, SCORE_LABELS, featureLabel, formatPrice, typesLabel } from '../types'
 import { Icon, Logo } from './Icons'
 
 // Entrar ou criar conta. Também é usado na tela de adicionar local, para quem ainda não entrou.
@@ -539,7 +539,7 @@ function Queue({ toast }: { toast(msg: string): void }) {
                 ))}
               </div>
               <div className="stack-8">
-                <span className="badge">{typeLabel(p.type)}</span>
+                <span className="badge">{typesLabel(p)}</span>
                 <h2>{p.name}</h2>
                 <p className="text">{p.address}</p>
                 {p.features.length > 0 && <p className="muted">{p.features.map(featureLabel).join(' · ')}</p>}

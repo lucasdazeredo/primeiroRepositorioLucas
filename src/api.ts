@@ -23,6 +23,8 @@ export interface SharedPlace {
   neighborhood: string | null
   state: string | null
   type: PlaceType
+  // Todos os tipos do local; o primeiro é igual a `type`. Falta em respostas guardadas por versões antigas.
+  types?: PlaceType[]
   lat: number
   lng: number
   features: Feature[]
@@ -70,7 +72,7 @@ export interface PendingPhoto {
   createdAt: number
 }
 
-export type NewPlace = Pick<SharedPlace, 'name' | 'address' | 'type' | 'lat' | 'lng' | 'features' | 'notes'> & {
+export type NewPlace = Pick<SharedPlace, 'name' | 'address' | 'type' | 'types' | 'lat' | 'lng' | 'features' | 'notes'> & {
   city?: string
   neighborhood?: string
   state?: string

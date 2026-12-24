@@ -20,6 +20,14 @@ export const PLACE_TYPES: { key: PlaceType; label: string }[] = [
 // Academia particular com equipamento para calistenia: é o único tipo que cobra para treinar.
 export const isPaid = (type: PlaceType) => type === 'academia_paga'
 
+// Um local pode ter mais de um tipo (por exemplo, praça e parque de calistenia). `types` traz
+// todos, na ordem da lista acima, e `type` é o primeiro. Locais antigos só têm `type`.
+type Typed = { type: PlaceType; types?: PlaceType[] }
+export const placeTypes = (p: Typed): PlaceType[] => (p.types?.length ? p.types : [p.type])
+export const hasPaidType = (p: Typed) => placeTypes(p).some(isPaid)
+// Põe os tipos escolhidos na ordem da lista, sem repetição.
+export const sortTypes = (types: PlaceType[]) => PLACE_TYPES.map((t) => t.key).filter((k) => types.includes(k))
+
 export type Feature =
   | 'barra_fixa'
   | 'paralelas'
@@ -52,6 +60,7 @@ export const FEATURES = [...EQUIPMENT, ...CONDITIONS]
 
 export const featureLabel = (k: Feature) => FEATURES.find((f) => f.key === k)?.label ?? k
 export const typeLabel = (k: PlaceType) => PLACE_TYPES.find((t) => t.key === k)?.label ?? k
+export const typesLabel = (p: Typed) => placeTypes(p).map(typeLabel).join(' · ')
 
 // Qualidade do local: cada pessoa com conta dá uma nota de 1 a 5 em cada item, e o app
 // mostra a média. Os itens são opcionais; vale avaliar só o que a pessoa conhece.
@@ -120,6 +129,8 @@ export interface Place {
   neighborhood?: string
   state?: string
   type: PlaceType
+  // Todos os tipos do local, quando há mais de um. O primeiro é igual a `type`.
+  types?: PlaceType[]
   lat: number
   lng: number
   features: Feature[]

@@ -1,5 +1,5 @@
 import { distanceKm, formatDistance, timeAgo, type LatLng } from '../geo'
-import { cityLabel, featureLabel, formatPrice, isPaid, typeLabel, type Place } from '../types'
+import { cityLabel, featureLabel, formatPrice, hasPaidType, typesLabel, type Place } from '../types'
 import { Icon } from './Icons'
 import { QualityChip } from './Quality'
 
@@ -30,7 +30,7 @@ export default function PlaceCard({ place, userPos }: { place: Place; userPos: L
   const tags = place.features.slice(0, MAX_TAGS)
   const more = place.features.length - tags.length
   // Academia paga: o valor mais útil para quem está de passagem é a diária.
-  const paid = !isPaid(place.type)
+  const paid = !hasPaidType(place)
     ? ''
     : place.priceDay != null
       ? `Diária ${formatPrice(place.priceDay)}`
@@ -52,7 +52,7 @@ export default function PlaceCard({ place, userPos }: { place: Place; userPos: L
         {userPos && <span className="dist">{formatDistance(distanceKm(userPos, place))}</span>}
       </div>
       <p className="card-meta">
-        <span>{typeLabel(place.type)}</span>
+        <span>{typesLabel(place)}</span>
         {place.quality && <QualityChip quality={place.quality} />}
         <Status place={place} />
       </p>

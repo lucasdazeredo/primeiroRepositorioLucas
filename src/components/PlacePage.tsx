@@ -5,7 +5,7 @@ import { compressPhoto } from '../photo'
 import { sharedKey } from '../shared'
 import { loadShared, newId, removePlace, updatePlace } from '../store'
 import { onWikiPhotoError, wikiPhotoCredit, wikiPhotoPage, wikiPhotoUrl, type WikiCredit } from '../wikiPhoto'
-import { CONDITIONS, EQUIPMENT, formatPrice, isPaid, typeLabel, type Place, type Scores } from '../types'
+import { CONDITIONS, EQUIPMENT, formatPrice, hasPaidType, isPaid, placeTypes, typeLabel, type Place, type Scores } from '../types'
 import { Icon, Logo } from './Icons'
 import { usePhotoInputs } from './PhotoInputs'
 import { Status, whereText } from './PlaceCard'
@@ -239,7 +239,13 @@ export default function PlacePage({ place, userPos, onBack, toast }: Props) {
               <span>Aguardando aprovação. Por enquanto só você vê este local; ele entra no mapa de todos depois da conferência.</span>
             </p>
           )}
-          <span className={`badge${isPaid(place.type) ? ' badge-paid' : ''}`}>{typeLabel(place.type)}</span>
+          <div className="row-8">
+            {placeTypes(place).map((t) => (
+              <span key={t} className={`badge${isPaid(t) ? ' badge-paid' : ''}`}>
+                {typeLabel(t)}
+              </span>
+            ))}
+          </div>
           <h1>{place.name}</h1>
           {(place.address || where) && (
             <p className="place-where">
@@ -325,7 +331,7 @@ export default function PlacePage({ place, userPos, onBack, toast }: Props) {
           )}
         </section>
 
-        {isPaid(place.type) && (
+        {hasPaidType(place) && (
           <section className="card">
             <h2>Valores</h2>
             {place.priceDay != null || place.priceMonth != null ? (
