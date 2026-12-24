@@ -74,6 +74,8 @@ const COLUMNS = [
   // Valores da academia paga, em centavos. Vazios nos locais que já existiam.
   [`ALTER TABLE places ADD COLUMN price_day INTEGER`],
   [`ALTER TABLE places ADD COLUMN price_month INTEGER`],
+  // Conta suspensa pelo administrador: não entra e as sessões abertas deixam de valer.
+  [`ALTER TABLE users ADD COLUMN blocked INTEGER NOT NULL DEFAULT 0`],
 ]
 
 async function migrate(db: D1Database) {
@@ -160,7 +162,7 @@ async function currentUser(req: Request, env: Env): Promise<User | null> {
   if (!token) return null
   const row = await env.DB.prepare(
     `SELECT u.id, u.name, u.email, u.is_admin, u.email_verified FROM sessions s JOIN users u ON u.id = s.user_id
-     WHERE s.token_hash = ? AND s.expires_at > ?`,
+     WHERE s.token_hash = ? AND s.expires_at > ? AND u.blocked = 0`,
   )
     .bind(await sha256(token), Date.now())
     .first<{ id: string; name: string; email: string; is_admin: number; email_verified: number }>()
@@ -316,19 +318,22 @@ async function register(req: Request, env: Env, url: URL, ctx: ExecutionContext)
   })
 }
 
+const SUSPENDED = 'Esta conta foi suspensa. Se achar que foi engano, escreva pela página de contato.'
+
 async function login(req: Request, env: Env) {
   const data = await body(req)
   const email = text(data.email, 120).toLowerCase()
   const password = typeof data.password === 'string' ? data.password : ''
   if (!(await allow(env, `login:${await ipKey(req)}:${email}`, 15 * 60_000, 10)))
     fail(429, 'Muitas tentativas. Espere alguns minutos e tente de novo.')
-  const row = await env.DB.prepare('SELECT id, name, email, pass_hash, pass_salt, is_admin, email_verified FROM users WHERE email = ?')
+  const row = await env.DB.prepare('SELECT id, name, email, pass_hash, pass_salt, is_admin, email_verified, blocked FROM users WHERE email = ?')
     .bind(email)
-    .first<{ id: string; name: string; email: string; pass_hash: string | null; pass_salt: string | null; is_admin: number; email_verified: number }>()
+    .first<{ id: string; name: string; email: string; pass_hash: string | null; pass_salt: string | null; is_admin: number; email_verified: number; blocked: number }>()
   if (row && !row.pass_hash) fail(401, 'Esta conta entra com o Google.')
   // Calcula a senha mesmo quando a conta não existe, para a resposta demorar o mesmo.
   const given = await hashPassword(password, row?.pass_salt ?? 'sem-conta')
   if (!row || !row.pass_hash || !sameText(given, row.pass_hash)) return fail(401, 'E-mail ou senha incorretos.')
+  if (row.blocked === 1) fail(403, SUSPENDED)
   return json(
     { user: { id: row.id, name: row.name, email: row.email, admin: row.is_admin === 1, verified: row.email_verified === 1 } },
     200,
@@ -393,10 +398,11 @@ async function resetPassword(req: Request, env: Env) {
     env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(userId),
     env.DB.prepare('DELETE FROM email_tokens WHERE user_id = ?').bind(userId),
   ])
-  const row = await env.DB.prepare('SELECT id, name, email, is_admin FROM users WHERE id = ?')
+  const row = await env.DB.prepare('SELECT id, name, email, is_admin, blocked FROM users WHERE id = ?')
     .bind(userId)
-    .first<{ id: string; name: string; email: string; is_admin: number }>()
+    .first<{ id: string; name: string; email: string; is_admin: number; blocked: number }>()
   if (!row) return fail(400, 'Conta não encontrada.')
+  if (row.blocked === 1) fail(403, SUSPENDED)
   return json(
     { user: { id: row.id, name: row.name, email: row.email, admin: row.is_admin === 1, verified: true } },
     200,
@@ -461,9 +467,10 @@ async function googleCallback(req: Request, url: URL, env: Env) {
 
   const email = claims.email.toLowerCase()
   const name = text(claims.given_name ?? claims.name ?? email.split('@')[0], 40) || 'Atleta'
-  let user = await env.DB.prepare('SELECT id FROM users WHERE google_sub = ?').bind(claims.sub).first<{ id: string }>()
+  let user = await env.DB.prepare('SELECT id, blocked FROM users WHERE google_sub = ?').bind(claims.sub).first<{ id: string; blocked?: number }>()
   if (!user) {
-    const byEmail = await env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(email).first<{ id: string }>()
+    const byEmail = await env.DB.prepare('SELECT id, blocked FROM users WHERE email = ?').bind(email).first<{ id: string; blocked: number }>()
+    if (byEmail?.blocked === 1) return backToApp(url, 'suspensa', [clear])
     if (byEmail) {
       // O Google confirmou que o e-mail é desta pessoa. A senha antiga deixa de valer,
       // porque a conta com senha pode ter sido criada por outra pessoa com este e-mail.
@@ -483,6 +490,7 @@ async function googleCallback(req: Request, url: URL, env: Env) {
       user = { id }
     }
   }
+  if (user.blocked === 1) return backToApp(url, 'suspensa', [clear])
   return backToApp(url, undefined, [clear, await startSession(env, user.id)])
 }
 
@@ -674,9 +682,9 @@ function price(value: unknown, what: string): number | null {
 
 const CONFIRM_FIRST = 'Confirme seu e-mail para enviar. O link está na sua caixa de entrada; dá para pedir outro na aba Conta.'
 
-async function createPlace(req: Request, env: Env, user: User, url: URL, ctx: ExecutionContext) {
-  if (needsConfirmation(env, user)) fail(403, CONFIRM_FIRST)
-  const data = await body(req)
+// Os dados de um local, conferidos. Valem para o envio de um local novo e para a edição
+// feita pelo administrador.
+function readPlaceFields(data: Record<string, unknown>) {
   const name = text(data.name, 80)
   const address = text(data.address, 160)
   const type = text(data.type, 40)
@@ -688,12 +696,30 @@ async function createPlace(req: Request, env: Env, user: User, url: URL, ctx: Ex
   if (!TYPE_KEYS.has(type)) fail(400, 'Escolha o tipo de local.')
   // O guia é do Brasil: a posição precisa cair dentro do país (com folga).
   if (!(lat > -35 && lat < 6.5 && lng > -75 && lng < -32)) fail(400, 'A posição no mapa precisa estar no Brasil.')
-  const photos = decodePhotos(data.photos)
-  if (RULES.requirePhoto && photos.length === 0) fail(400, 'Adicione pelo menos uma foto do local.')
   // Valores só em academia paga, e mesmo nela são opcionais.
   const paid = isPaid(type as PlaceType)
-  const priceDay = paid ? price(data.priceDay, 'da diária') : null
-  const priceMonth = paid ? price(data.priceMonth, 'da mensalidade') : null
+  return {
+    name,
+    address,
+    city: optional(data.city, 80),
+    neighborhood: optional(data.neighborhood, 80),
+    state: optional(data.state, 40),
+    type,
+    lat,
+    lng,
+    features: JSON.stringify(features),
+    notes: text(data.notes, 500),
+    priceDay: paid ? price(data.priceDay, 'da diária') : null,
+    priceMonth: paid ? price(data.priceMonth, 'da mensalidade') : null,
+  }
+}
+
+async function createPlace(req: Request, env: Env, user: User, url: URL, ctx: ExecutionContext) {
+  if (needsConfirmation(env, user)) fail(403, CONFIRM_FIRST)
+  const data = await body(req)
+  const f = readPlaceFields(data)
+  const photos = decodePhotos(data.photos)
+  if (RULES.requirePhoto && photos.length === 0) fail(400, 'Adicione pelo menos uma foto do local.')
   const scores = readScores(data.scores)
   await checkDaily(env, user, 'places', 1)
 
@@ -707,18 +733,18 @@ async function createPlace(req: Request, env: Env, user: User, url: URL, ctx: Ex
     ).bind(
       id,
       user.id,
-      name,
-      address,
-      optional(data.city, 80),
-      optional(data.neighborhood, 80),
-      optional(data.state, 40),
-      type,
-      lat,
-      lng,
-      JSON.stringify(features),
-      text(data.notes, 500),
-      priceDay,
-      priceMonth,
+      f.name,
+      f.address,
+      f.city,
+      f.neighborhood,
+      f.state,
+      f.type,
+      f.lat,
+      f.lng,
+      f.features,
+      f.notes,
+      f.priceDay,
+      f.priceMonth,
       status,
       now,
     ),
@@ -874,6 +900,162 @@ async function review(req: Request, env: Env, url: URL, ctx: ExecutionContext) {
   return json({ ok: true })
 }
 
+// ---------- Painel administrativo (só administradores) ----------
+
+interface UserRow {
+  id: string
+  name: string
+  email: string
+  is_admin: number
+  email_verified: number
+  blocked: number
+  created_at: number
+}
+
+// A conta mais antiga é a do dono do site. Outro administrador não pode suspendê-la,
+// excluí-la nem tirar dela a administração.
+const ownerId = async (env: Env) =>
+  (await env.DB.prepare('SELECT id FROM users ORDER BY created_at, id LIMIT 1').first<{ id: string }>())?.id
+
+async function adminUsers(env: Env, me: User) {
+  const [rows, owner] = await Promise.all([
+    env.DB.prepare(
+      `SELECT u.id, u.name, u.email, u.is_admin, u.email_verified, u.blocked, u.created_at,
+              u.google_sub IS NOT NULL AS google,
+              (SELECT COUNT(*) FROM places p WHERE p.user_id = u.id) AS places,
+              (SELECT COUNT(*) FROM photos f WHERE f.user_id = u.id) AS photos,
+              (SELECT MAX(s.expires_at) FROM sessions s WHERE s.user_id = u.id) AS last_session
+       FROM users u ORDER BY u.created_at DESC`,
+    ).all<UserRow & { google: number; places: number; photos: number; last_session: number | null }>(),
+    ownerId(env),
+  ])
+  return json({
+    users: rows.results.map((u) => ({
+      id: u.id,
+      name: u.name,
+      email: u.email,
+      admin: u.is_admin === 1,
+      verified: u.email_verified === 1,
+      blocked: u.blocked === 1,
+      google: u.google === 1,
+      createdAt: u.created_at,
+      // A sessão vale 60 dias a partir da última vez que a pessoa entrou.
+      lastLoginAt: u.last_session ? u.last_session - SESSION_DAYS * DAY : null,
+      places: u.places,
+      photos: u.photos,
+      me: u.id === me.id,
+      owner: u.id === owner,
+    })),
+  })
+}
+
+async function adminUpdateUser(req: Request, env: Env, id: string, me: User) {
+  const data = await body(req)
+  const target = await env.DB.prepare('SELECT id FROM users WHERE id = ?').bind(id).first<{ id: string }>()
+  if (!target) return fail(404, 'Conta não encontrada.')
+  const changes: D1PreparedStatement[] = []
+  if (data.name !== undefined) {
+    const name = text(data.name, 40)
+    if (name.length < 2) fail(400, 'O nome precisa ter pelo menos 2 letras.')
+    changes.push(env.DB.prepare('UPDATE users SET name = ? WHERE id = ?').bind(name, id))
+  }
+  if (typeof data.verified === 'boolean')
+    changes.push(env.DB.prepare('UPDATE users SET email_verified = ? WHERE id = ?').bind(data.verified ? 1 : 0, id))
+  if (typeof data.admin === 'boolean' || typeof data.blocked === 'boolean') {
+    if (id === me.id) fail(400, 'Você não pode mudar a administração nem suspender a sua própria conta.')
+    if (id === (await ownerId(env))) fail(403, 'Esta é a conta do dono do site e não pode ser alterada por outra pessoa.')
+    if (typeof data.admin === 'boolean') changes.push(env.DB.prepare('UPDATE users SET is_admin = ? WHERE id = ?').bind(data.admin ? 1 : 0, id))
+    if (typeof data.blocked === 'boolean') {
+      changes.push(env.DB.prepare('UPDATE users SET blocked = ? WHERE id = ?').bind(data.blocked ? 1 : 0, id))
+      // Suspender encerra na hora as sessões abertas e tira a administração.
+      if (data.blocked)
+        changes.push(
+          env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(id),
+          env.DB.prepare('UPDATE users SET is_admin = 0 WHERE id = ?').bind(id),
+        )
+    }
+  }
+  if (!changes.length) fail(400, 'Nada para alterar.')
+  await env.DB.batch(changes)
+  return json({ ok: true })
+}
+
+// Exclui a conta. Os locais e fotos que a pessoa enviou saem junto ou, com keep, continuam
+// no mapa em nome do administrador que excluiu.
+async function adminDeleteUser(env: Env, url: URL, id: string, me: User) {
+  if (id === me.id) fail(400, 'Você não pode excluir a sua própria conta por aqui.')
+  if (id === (await ownerId(env))) fail(403, 'Esta é a conta do dono do site e não pode ser excluída.')
+  const target = await env.DB.prepare('SELECT id FROM users WHERE id = ?').bind(id).first<{ id: string }>()
+  if (!target) return fail(404, 'Conta não encontrada.')
+  const keep = url.searchParams.get('keep') === '1'
+  await env.DB.batch([
+    ...(keep
+      ? [
+          env.DB.prepare('UPDATE places SET user_id = ? WHERE user_id = ?').bind(me.id, id),
+          env.DB.prepare('UPDATE photos SET user_id = ? WHERE user_id = ?').bind(me.id, id),
+        ]
+      : [
+          env.DB.prepare('DELETE FROM photos WHERE user_id = ? OR place_id IN (SELECT id FROM places WHERE user_id = ?)').bind(id, id),
+          env.DB.prepare('DELETE FROM ratings WHERE place_id IN (SELECT id FROM places WHERE user_id = ?)').bind(id),
+          env.DB.prepare('DELETE FROM places WHERE user_id = ?').bind(id),
+        ]),
+    env.DB.prepare('DELETE FROM ratings WHERE user_id = ?').bind(id),
+    env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(id),
+    env.DB.prepare('DELETE FROM email_tokens WHERE user_id = ?').bind(id),
+    env.DB.prepare('DELETE FROM users WHERE id = ?').bind(id),
+  ])
+  return json({ ok: true })
+}
+
+// Todos os locais enviados, em qualquer situação, com quem enviou e as fotos de cada um.
+async function adminPlaces(env: Env, me: User) {
+  const [places, photos, ratings] = await env.DB.batch<Record<string, unknown>>([
+    env.DB.prepare(
+      `SELECT p.*, u.name AS author, u.email AS author_email FROM places p JOIN users u ON u.id = p.user_id ORDER BY p.created_at DESC`,
+    ),
+    env.DB.prepare(`SELECT id, place_id, status FROM photos WHERE place_id LIKE 'c-%' ORDER BY created_at`),
+    env.DB.prepare(`SELECT place_id, COUNT(*) AS n FROM ratings GROUP BY place_id`),
+  ])
+  const photosBy = new Map<string, { id: string; status: string }[]>()
+  for (const f of photos.results) {
+    const list = photosBy.get(f.place_id as string) ?? []
+    list.push({ id: f.id as string, status: f.status as string })
+    photosBy.set(f.place_id as string, list)
+  }
+  const ratingsBy = new Map(ratings.results.map((r) => [r.place_id as string, r.n as number]))
+  return json({
+    places: (places.results as unknown as PlaceRow[]).map((r) => ({
+      ...placeOut(r, me),
+      authorId: r.user_id,
+      authorEmail: r.author_email,
+      photos: photosBy.get(r.id) ?? [],
+      ratings: ratingsBy.get(r.id) ?? 0,
+    })),
+  })
+}
+
+const PLACE_STATUS = new Set(['pending', 'approved', 'rejected'])
+
+// Edição de um local pelo administrador: todos os dados e, se vier, a situação.
+// Mudar a situação por aqui não envia e-mail para quem cadastrou.
+async function adminUpdatePlace(req: Request, env: Env, id: string) {
+  const data = await body(req)
+  const f = readPlaceFields(data)
+  const status = data.status === undefined ? null : text(data.status, 20)
+  if (status !== null && !PLACE_STATUS.has(status)) fail(400, 'Situação inválida.')
+  const place = await env.DB.prepare('SELECT id FROM places WHERE id = ?').bind(id).first<{ id: string }>()
+  if (!place) return fail(404, 'Local não encontrado.')
+  await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE places SET name = ?, address = ?, city = ?, neighborhood = ?, state = ?, type = ?, lat = ?, lng = ?,
+         features = ?, notes = ?, price_day = ?, price_month = ?, status = COALESCE(?, status) WHERE id = ?`,
+    ).bind(f.name, f.address, f.city, f.neighborhood, f.state, f.type, f.lat, f.lng, f.features, f.notes, f.priceDay, f.priceMonth, status, id),
+    // Ao publicar o local, as fotos que esperavam junto com ele também aparecem.
+    ...(status === 'approved' ? [env.DB.prepare(`UPDATE photos SET status = 'approved' WHERE place_id = ? AND status = 'pending'`).bind(id)] : []),
+  ])
+  return json({ ok: true })
+}
+
 // ---------- Rotas ----------
 
 async function api(req: Request, env: Env, url: URL, ctx: ExecutionContext): Promise<Response> {
@@ -917,6 +1099,13 @@ async function api(req: Request, env: Env, url: URL, ctx: ExecutionContext): Pro
     if (!user.admin) fail(403, 'Só administradores.')
     if (method === 'GET' && path === '/admin/pending') return pending(env, user)
     if (method === 'POST' && path === '/admin/review') return review(req, env, url, ctx)
+    if (method === 'GET' && path === '/admin/users') return adminUsers(env, user)
+    const userId = path.match(/^\/admin\/users\/([0-9a-f]{16})$/)?.[1]
+    if (method === 'PATCH' && userId) return adminUpdateUser(req, env, userId, user)
+    if (method === 'DELETE' && userId) return adminDeleteUser(env, url, userId, user)
+    if (method === 'GET' && path === '/admin/places') return adminPlaces(env, user)
+    const editId = path.match(/^\/admin\/places\/(c-[0-9a-f]{16})$/)?.[1]
+    if (method === 'PATCH' && editId) return adminUpdatePlace(req, env, editId)
   }
   return fail(404, 'Não encontrado.')
 }

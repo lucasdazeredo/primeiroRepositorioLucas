@@ -29,7 +29,11 @@ export function AuthForm({ intro }: { intro?: string }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState(() =>
-    window.location.hash.includes('erro=google') ? 'Não foi possível entrar com o Google. Tente de novo.' : '',
+    window.location.hash.includes('erro=suspensa')
+      ? 'Esta conta foi suspensa. Se achar que foi engano, escreva pela página de contato.'
+      : window.location.hash.includes('erro=google')
+        ? 'Não foi possível entrar com o Google. Tente de novo.'
+        : '',
   )
   const [busy, setBusy] = useState(false)
 
@@ -398,6 +402,11 @@ export default function Account({ toast }: { toast(msg: string): void }) {
                 </button>
               </div>
               {user.admin && <span className="pill pill-ok">Administrador</span>}
+              {user.admin && (
+                <a className="btn btn-dark" href="#/admin">
+                  Abrir o painel administrativo
+                </a>
+              )}
             </section>
 
             {user.admin && <Queue toast={toast} />}
