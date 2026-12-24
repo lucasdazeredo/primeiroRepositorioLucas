@@ -17,6 +17,7 @@ import {
   useSession,
   type AdminPlace,
   type AdminUser,
+  type PhotoCredit,
 } from '../api'
 import { geocode, mapsUrl, reverseGeocode, type LatLng } from '../geo'
 import { compressPhoto } from '../photo'
@@ -26,6 +27,7 @@ import AddressField from './AddressField'
 import { Icon, Logo, Pin } from './Icons'
 import { createBaseMap } from './MapView'
 import { usePhotoInputs } from './PhotoInputs'
+import PhotoSearch from './PhotoSearch'
 
 type Toast = (msg: string) => void
 
@@ -375,6 +377,11 @@ function PlaceEditor({ place, toast, changed }: { place: AdminPlace; toast: Toas
     )
   }
   const photoInputs = usePhotoInputs(addPhotos)
+  // Foto de uso livre escolhida na busca: entra no local com o autor e a licença.
+  const addFoundPhoto = async (photo: string, credit: PhotoCredit) => {
+    await uploadPhotos(place.id, [photo], [credit])
+    await changed()
+  }
 
   const toggleType = (t: PlaceType) => setTypes((cur) => sortTypes(cur.includes(t) ? cur.filter((k) => k !== t) : [...cur, t]))
   const toggle = (f: Feature) => setFeatures((cur) => (cur.includes(f) ? cur.filter((k) => k !== f) : [...cur, f]))
@@ -484,6 +491,7 @@ function PlaceEditor({ place, toast, changed }: { place: AdminPlace; toast: Toas
             {place.photos.map((f, i) => (
               <div key={f.id} className="thumb">
                 <img src={photoUrl(f.id)} alt={`Foto ${i + 1}`} />
+                {f.credit && f.status !== 'pending' && <span className="pill admin-photo-wait admin-photo-free">Commons</span>}
                 {f.status === 'pending' && <span className="pill pill-wait admin-photo-wait">Aguardando</span>}
                 <button type="button" aria-label={`Excluir foto ${i + 1}`} disabled={busy === f.id} onClick={() => removePhoto(f.id)}>
                   <Icon name="close" size={14} />
@@ -507,6 +515,7 @@ function PlaceEditor({ place, toast, changed }: { place: AdminPlace; toast: Toas
           </div>
           {photoInputs.inputs}
           <p className="small muted">Adicionar e excluir fotos vale na hora, sem precisar salvar.</p>
+          <PhotoSearch name={name} city={city} position={() => pos.current} onPick={addFoundPhoto} toast={toast} />
         </section>
 
         <section className="card">

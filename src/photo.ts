@@ -1,5 +1,5 @@
 // Reduz a foto antes de guardar, para caber no armazenamento do navegador.
-export async function compressPhoto(file: File, maxSide = 1280, quality = 0.72): Promise<string> {
+export async function compressPhoto(file: Blob, maxSide = 1280, quality = 0.72): Promise<string> {
   const bitmap = await createImageBitmap(file)
   const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height))
   const canvas = document.createElement('canvas')

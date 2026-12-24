@@ -78,6 +78,9 @@ const COLUMNS = [
   [`ALTER TABLE users ADD COLUMN blocked INTEGER NOT NULL DEFAULT 0`],
   // Todos os tipos do local, em JSON, quando ele tem mais de um. Vazio nos locais antigos: vale a coluna type.
   [`ALTER TABLE places ADD COLUMN types TEXT`],
+  // Autor, licença e página de origem de uma foto que veio do Wikimedia Commons, em JSON.
+  // Vazio nas fotos enviadas por quem tirou.
+  [`ALTER TABLE photos ADD COLUMN credit TEXT`],
 ]
 
 async function migrate(db: D1Database) {
@@ -533,15 +536,44 @@ async function checkDaily(env: Env, user: User, table: 'places' | 'photos', addi
 
 const newStatus = (user: User) => (RULES.requireApproval && !user.admin ? 'pending' : 'approved')
 
-const insertPhoto = (env: Env, placeId: string, user: User, status: string, at: number, bytes: Uint8Array) =>
-  env.DB.prepare('INSERT INTO photos (id, place_id, user_id, status, created_at, data) VALUES (?, ?, ?, ?, ?, ?)').bind(
+const insertPhoto = (env: Env, placeId: string, user: User, status: string, at: number, bytes: Uint8Array, credit: string | null = null) =>
+  env.DB.prepare('INSERT INTO photos (id, place_id, user_id, status, created_at, data, credit) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(
     'f-' + randomHex(8),
     placeId,
     user.id,
     status,
     at,
     bytes.buffer as ArrayBuffer,
+    credit,
   )
+
+// Crédito de uma foto de licença livre buscada na internet. Só é aceita a página da foto no
+// Wikimedia Commons como origem, e só endereços https viram link.
+const COMMONS_FILE_PAGE = /^https:\/\/commons\.wikimedia\.org\/wiki\/File:[^\s"<>]{1,300}$/
+
+function readCredit(value: unknown): string | null {
+  if (value == null) return null
+  if (typeof value !== 'object' || Array.isArray(value)) return fail(400, 'Crédito da foto inválido.')
+  const v = value as Record<string, unknown>
+  const source = text(v.source, 400)
+  if (!COMMONS_FILE_PAGE.test(source)) return fail(400, 'Crédito da foto inválido.')
+  const licenseUrl = text(v.licenseUrl, 200)
+  return JSON.stringify({
+    author: text(v.author, 80),
+    license: text(v.license, 40),
+    licenseUrl: /^https:\/\/[^\s"<>]+$/.test(licenseUrl) ? licenseUrl : '',
+    source,
+  })
+}
+
+function creditOut(value: unknown) {
+  if (typeof value !== 'string' || !value) return null
+  try {
+    return { credit: JSON.parse(value) as unknown }
+  } catch {
+    return null
+  }
+}
 
 interface PlaceRow {
   id: string
@@ -646,7 +678,7 @@ async function listPlaces(env: Env, me: User | null) {
        WHERE p.status = 'approved' OR p.user_id = ? ORDER BY p.created_at DESC`,
     ).bind(mine),
     env.DB.prepare(
-      `SELECT id, place_id, user_id, status FROM photos
+      `SELECT id, place_id, user_id, status, credit FROM photos
        WHERE status = 'approved' OR user_id = ? ORDER BY created_at`,
     ).bind(mine),
     // Avaliações de locais que ainda esperam aprovação (ou foram recusados) só quem enviou vê.
@@ -660,7 +692,7 @@ async function listPlaces(env: Env, me: User | null) {
   const mineBy = new Map(myRatings.results.map((r) => [r.place_id as string, scoresOf(r)]))
   return json({
     places: (places.results as unknown as PlaceRow[]).map((r) => placeOut(r, me)),
-    photos: photos.results.map((r) => ({ id: r.id, placeId: r.place_id, status: r.status, mine: r.user_id === mine })),
+    photos: photos.results.map((r) => ({ id: r.id, placeId: r.place_id, status: r.status, mine: r.user_id === mine, ...creditOut(r.credit) })),
     ratings: ratings.results.map((r) => {
       const avg = scoresOf(r)
       const values = Object.values(avg)
@@ -769,6 +801,8 @@ async function addPhotos(req: Request, env: Env, user: User, url: URL, ctx: Exec
   const placeId = text(data.placeId, 60)
   const photos = decodePhotos(data.photos)
   if (!photos.length) fail(400, 'Nenhuma foto recebida.')
+  // Foto buscada na internet (só o administrador busca): vem com autor e licença, um por foto.
+  const credits = Array.isArray(data.credits) && user.admin ? photos.map((_, i) => readCredit((data.credits as unknown[])[i])) : []
   let placePending = false
   if (!OSM_PLACE_ID.test(placeId)) {
     const place = await env.DB.prepare('SELECT user_id, status FROM places WHERE id = ?').bind(placeId).first<{ user_id: string; status: string }>()
@@ -780,7 +814,7 @@ async function addPhotos(req: Request, env: Env, user: User, url: URL, ctx: Exec
   // Foto em um local que ainda espera aprovação é aprovada junto com ele.
   const status = placePending ? 'pending' : newStatus(user)
   const now = Date.now()
-  await env.DB.batch(photos.map((bytes, i) => insertPhoto(env, placeId, user, status, now + i, bytes)))
+  await env.DB.batch(photos.map((bytes, i) => insertPhoto(env, placeId, user, status, now + i, bytes, credits[i] ?? null)))
   if (status === 'pending' && !placePending) ctx.waitUntil(notifyPending(env, url))
   return json({ status }, 201)
 }
@@ -1021,13 +1055,13 @@ async function adminPlaces(env: Env, me: User) {
     env.DB.prepare(
       `SELECT p.*, u.name AS author, u.email AS author_email FROM places p JOIN users u ON u.id = p.user_id ORDER BY p.created_at DESC`,
     ),
-    env.DB.prepare(`SELECT id, place_id, status FROM photos WHERE place_id LIKE 'c-%' ORDER BY created_at`),
+    env.DB.prepare(`SELECT id, place_id, status, credit FROM photos WHERE place_id LIKE 'c-%' ORDER BY created_at`),
     env.DB.prepare(`SELECT place_id, COUNT(*) AS n FROM ratings GROUP BY place_id`),
   ])
-  const photosBy = new Map<string, { id: string; status: string }[]>()
+  const photosBy = new Map<string, { id: string; status: string; credit?: unknown }[]>()
   for (const f of photos.results) {
     const list = photosBy.get(f.place_id as string) ?? []
-    list.push({ id: f.id as string, status: f.status as string })
+    list.push({ id: f.id as string, status: f.status as string, ...creditOut(f.credit) })
     photosBy.set(f.place_id as string, list)
   }
   const ratingsBy = new Map(ratings.results.map((r) => [r.place_id as string, r.n as number]))

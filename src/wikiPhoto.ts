@@ -35,7 +35,8 @@ export interface WikiCredit {
   licenseUrl: string
 }
 
-const text = (html: string | undefined) =>
+// Texto simples de um trecho de HTML (o Commons devolve o autor com links e formatação).
+export const text = (html: string | undefined) =>
   new DOMParser().parseFromString(html ?? '', 'text/html').body.textContent?.replace(/\s+/g, ' ').trim() ?? ''
 
 const credits = new Map<string, Promise<WikiCredit | null>>()
