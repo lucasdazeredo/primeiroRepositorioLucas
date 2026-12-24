@@ -21,7 +21,8 @@ import {
 import { geocode, mapsUrl, reverseGeocode, type LatLng } from '../geo'
 import { compressPhoto } from '../photo'
 import { loadShared } from '../store'
-import { CONDITIONS, EQUIPMENT, MAX_PRICE_CENTS, PLACE_TYPES, isPaid, parsePrice, typeLabel, type Feature, type PlaceType } from '../types'
+import { CONDITIONS, EQUIPMENT, MAX_PRICE_CENTS, PLACE_TYPES, isPaid, parsePrice, placeTypes, sortTypes, typesLabel, type Feature, type PlaceType } from '../types'
+import AddressField from './AddressField'
 import { Icon, Logo, Pin } from './Icons'
 import { createBaseMap } from './MapView'
 import { usePhotoInputs } from './PhotoInputs'
@@ -236,7 +237,7 @@ function Places({ places, query, setQuery }: { places: AdminPlace[]; query: stri
                   <b>{p.name}</b>
                   <span className="muted">{[p.neighborhood, p.city, p.state].filter(Boolean).join(', ') || p.address}</span>
                   <span className="small muted">
-                    {typeLabel(p.type)} · enviado por {p.author} em {day(p.createdAt)}
+                    {typesLabel(p)} · enviado por {p.author} em {day(p.createdAt)}
                   </span>
                   <span className={`pill ${STATUS[p.status][1]}`}>{STATUS[p.status][0]}</span>
                 </span>
@@ -264,7 +265,8 @@ function PlaceEditor({ place, toast, changed }: { place: AdminPlace; toast: Toas
   const [city, setCity] = useState(place.city ?? '')
   const [neighborhood, setNeighborhood] = useState(place.neighborhood ?? '')
   const [state, setState] = useState(place.state ?? '')
-  const [type, setType] = useState<PlaceType>(place.type)
+  const [types, setTypes] = useState<PlaceType[]>(placeTypes(place))
+  const paid = types.some(isPaid)
   const [features, setFeatures] = useState<Feature[]>(place.features)
   const [notes, setNotes] = useState(place.notes)
   const [priceDay, setPriceDay] = useState(priceText(place.priceDay))
@@ -314,7 +316,7 @@ function PlaceEditor({ place, toast, changed }: { place: AdminPlace; toast: Toas
 
   const save = (e: React.FormEvent) => {
     e.preventDefault()
-    const paid = isPaid(type)
+    if (types.length === 0) return toast('Escolha pelo menos um tipo de local.')
     const prices = { priceDay: paid ? parsePrice(priceDay) : null, priceMonth: paid ? parsePrice(priceMonth) : null }
     if (Object.values(prices).some((v) => v != null && (Number.isNaN(v) || v > MAX_PRICE_CENTS)))
       return toast('Confira o valor: use só números, como 25 ou 129,90.')
@@ -327,7 +329,8 @@ function PlaceEditor({ place, toast, changed }: { place: AdminPlace; toast: Toas
           city: city.trim(),
           neighborhood: neighborhood.trim(),
           state: state.trim(),
-          type,
+          type: types[0],
+          types,
           lat: pos.current.lat,
           lng: pos.current.lng,
           features,
@@ -373,6 +376,7 @@ function PlaceEditor({ place, toast, changed }: { place: AdminPlace; toast: Toas
   }
   const photoInputs = usePhotoInputs(addPhotos)
 
+  const toggleType = (t: PlaceType) => setTypes((cur) => sortTypes(cur.includes(t) ? cur.filter((k) => k !== t) : [...cur, t]))
   const toggle = (f: Feature) => setFeatures((cur) => (cur.includes(f) ? cur.filter((k) => k !== f) : [...cur, f]))
   const saving = busy === 'save'
 
@@ -416,18 +420,19 @@ function PlaceEditor({ place, toast, changed }: { place: AdminPlace; toast: Toas
             Endereço
           </label>
           <div className="field-row">
-            <input
+            <AddressField
               id="ed-address"
-              type="text"
               value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault()
-                  findAddress()
-                }
+              onChange={setAddress}
+              onPick={(found) => {
+                map.current?.setView([found.lat, found.lng], 18)
+                // A sugestão já diz onde o lugar fica; o que ela não souber continua como estava.
+                if (found.city) setCity(found.city)
+                if (found.neighborhood) setNeighborhood(found.neighborhood)
+                if (found.state) setState(found.state)
               }}
-              maxLength={160}
+              onEnter={findAddress}
+              near={() => pos.current}
             />
             <button type="button" className="btn btn-line" onClick={findAddress} disabled={busy === 'address' || !address.trim()}>
               {busy === 'address' ? 'Buscando…' : 'Ver no mapa'}
@@ -506,15 +511,16 @@ function PlaceEditor({ place, toast, changed }: { place: AdminPlace; toast: Toas
 
         <section className="card">
           <h2>Tipo de local</h2>
+          <p className="small muted">Pode marcar mais de um.</p>
           <div className="grid-2">
             {PLACE_TYPES.map((t) => (
               <label key={t.key} className="option">
-                <input type="radio" name="type" checked={type === t.key} onChange={() => setType(t.key)} />
+                <input type="checkbox" checked={types.includes(t.key)} onChange={() => toggleType(t.key)} />
                 {t.label}
               </label>
             ))}
           </div>
-          {isPaid(type) && (
+          {paid && (
             <div className="price-row">
               <div>
                 <label htmlFor="ed-day" className="label">

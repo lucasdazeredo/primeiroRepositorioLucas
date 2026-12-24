@@ -13,7 +13,7 @@ import { directionsUrl, distanceKm, locate, timeAgo, type LatLng } from './geo'
 import { fetchOsmPlaces, fixOsmNames } from './osm'
 import { addPlaces, backfillCities, hasOsmId, useLoaded, usePlaces } from './store'
 import { onWikiPhotoError, wikiPhotoUrl } from './wikiPhoto'
-import { cityLabel, isPaid, neighborhoodLabel, type Feature, type Place } from './types'
+import { cityLabel, hasPaidType, neighborhoodLabel, type Feature, type Place } from './types'
 
 type Route =
   | { name: 'home' }
@@ -128,7 +128,7 @@ export default function App() {
         (p) =>
           (!activeCity || cityLabel(p) === activeCity) &&
           (!activeHood || neighborhoodLabel(p) === activeHood) &&
-          (!freeOnly || !isPaid(p.type)) &&
+          (!freeOnly || !hasPaidType(p)) &&
           filters.every((f) => p.features.includes(f)),
       ),
     [places, filters, freeOnly, activeCity, activeHood],

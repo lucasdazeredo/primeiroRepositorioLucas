@@ -76,6 +76,8 @@ const COLUMNS = [
   [`ALTER TABLE places ADD COLUMN price_month INTEGER`],
   // Conta suspensa pelo administrador: não entra e as sessões abertas deixam de valer.
   [`ALTER TABLE users ADD COLUMN blocked INTEGER NOT NULL DEFAULT 0`],
+  // Todos os tipos do local, em JSON, quando ele tem mais de um. Vazio nos locais antigos: vale a coluna type.
+  [`ALTER TABLE places ADD COLUMN types TEXT`],
 ]
 
 async function migrate(db: D1Database) {
@@ -496,7 +498,6 @@ async function googleCallback(req: Request, url: URL, env: Env) {
 
 // ---------- Locais e fotos ----------
 
-const TYPE_KEYS = new Set<string>(PLACE_TYPES.map((t) => t.key))
 const FEATURE_KEYS = new Set<string>(FEATURES.map((f) => f.key))
 // Local da lista que vem com o app (ou importado do OpenStreetMap): a foto fica ligada ao código dele.
 const OSM_PLACE_ID = /^osm-(node|way|relation)-\d{1,20}$/
@@ -551,6 +552,7 @@ interface PlaceRow {
   neighborhood: string | null
   state: string | null
   type: string
+  types: string | null
   lat: number
   lng: number
   features: string
@@ -571,6 +573,7 @@ const placeOut = (r: PlaceRow, me: User | null) => ({
   neighborhood: r.neighborhood,
   state: r.state,
   type: r.type,
+  types: r.types ? (JSON.parse(r.types) as string[]) : [r.type],
   lat: r.lat,
   lng: r.lng,
   features: JSON.parse(r.features) as string[],
@@ -687,17 +690,20 @@ const CONFIRM_FIRST = 'Confirme seu e-mail para enviar. O link está na sua caix
 function readPlaceFields(data: Record<string, unknown>) {
   const name = text(data.name, 80)
   const address = text(data.address, 160)
-  const type = text(data.type, 40)
+  // Um ou mais tipos, guardados na ordem da lista do app. Versões antigas do app mandam só `type`.
+  const asked = new Set(Array.isArray(data.types) && data.types.length ? data.types : [data.type])
+  const types = PLACE_TYPES.map((t) => t.key as string).filter((k) => asked.has(k))
+  const type = types[0]
   const lat = Number(data.lat)
   const lng = Number(data.lng)
   const features = Array.isArray(data.features) ? [...new Set(data.features.filter((f): f is string => FEATURE_KEYS.has(f as string)))] : []
   if (!name) fail(400, 'Dê um nome ao local.')
   if (!address) fail(400, 'Informe o endereço do local.')
-  if (!TYPE_KEYS.has(type)) fail(400, 'Escolha o tipo de local.')
+  if (!type) fail(400, 'Escolha o tipo de local.')
   // O guia é do Brasil: a posição precisa cair dentro do país (com folga).
   if (!(lat > -35 && lat < 6.5 && lng > -75 && lng < -32)) fail(400, 'A posição no mapa precisa estar no Brasil.')
   // Valores só em academia paga, e mesmo nela são opcionais.
-  const paid = isPaid(type as PlaceType)
+  const paid = types.some((t) => isPaid(t as PlaceType))
   return {
     name,
     address,
@@ -705,6 +711,7 @@ function readPlaceFields(data: Record<string, unknown>) {
     neighborhood: optional(data.neighborhood, 80),
     state: optional(data.state, 40),
     type,
+    types: JSON.stringify(types),
     lat,
     lng,
     features: JSON.stringify(features),
@@ -728,8 +735,8 @@ async function createPlace(req: Request, env: Env, user: User, url: URL, ctx: Ex
   const now = Date.now()
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO places (id, user_id, name, address, city, neighborhood, state, type, lat, lng, features, notes, price_day, price_month, status, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO places (id, user_id, name, address, city, neighborhood, state, type, types, lat, lng, features, notes, price_day, price_month, status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(
       id,
       user.id,
@@ -739,6 +746,7 @@ async function createPlace(req: Request, env: Env, user: User, url: URL, ctx: Ex
       f.neighborhood,
       f.state,
       f.type,
+      f.types,
       f.lat,
       f.lng,
       f.features,
@@ -1047,9 +1055,9 @@ async function adminUpdatePlace(req: Request, env: Env, id: string) {
   if (!place) return fail(404, 'Local não encontrado.')
   await env.DB.batch([
     env.DB.prepare(
-      `UPDATE places SET name = ?, address = ?, city = ?, neighborhood = ?, state = ?, type = ?, lat = ?, lng = ?,
+      `UPDATE places SET name = ?, address = ?, city = ?, neighborhood = ?, state = ?, type = ?, types = ?, lat = ?, lng = ?,
          features = ?, notes = ?, price_day = ?, price_month = ?, status = COALESCE(?, status) WHERE id = ?`,
-    ).bind(f.name, f.address, f.city, f.neighborhood, f.state, f.type, f.lat, f.lng, f.features, f.notes, f.priceDay, f.priceMonth, status, id),
+    ).bind(f.name, f.address, f.city, f.neighborhood, f.state, f.type, f.types, f.lat, f.lng, f.features, f.notes, f.priceDay, f.priceMonth, status, id),
     // Ao publicar o local, as fotos que esperavam junto com ele também aparecem.
     ...(status === 'approved' ? [env.DB.prepare(`UPDATE photos SET status = 'approved' WHERE place_id = ? AND status = 'pending'`).bind(id)] : []),
   ])

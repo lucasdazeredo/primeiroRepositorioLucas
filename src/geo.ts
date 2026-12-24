@@ -106,3 +106,78 @@ export function parseAddress(a: Record<string, string>): PlaceInfo {
   const address = [street, neighborhood, city].filter(Boolean).join(', ') || null
   return { address, street: road, city, neighborhood, state }
 }
+
+// ---------- Sugestões de endereço ----------
+
+export interface AddressSuggestion {
+  // Texto que vai para o campo de endereço.
+  label: string
+  // As duas linhas mostradas na lista: o lugar ou a rua, e onde fica.
+  title: string
+  where: string
+  lat: number
+  lng: number
+  city: string | null
+  neighborhood: string | null
+  state: string | null
+}
+
+const UF: Record<string, string> = {
+  Acre: 'AC', Alagoas: 'AL', Amapá: 'AP', Amazonas: 'AM', Bahia: 'BA', Ceará: 'CE', 'Distrito Federal': 'DF',
+  'Espírito Santo': 'ES', Goiás: 'GO', Maranhão: 'MA', 'Mato Grosso': 'MT', 'Mato Grosso do Sul': 'MS',
+  'Minas Gerais': 'MG', Pará: 'PA', Paraíba: 'PB', Paraná: 'PR', Pernambuco: 'PE', Piauí: 'PI',
+  'Rio de Janeiro': 'RJ', 'Rio Grande do Norte': 'RN', 'Rio Grande do Sul': 'RS', Rondônia: 'RO', Roraima: 'RR',
+  'Santa Catarina': 'SC', 'São Paulo': 'SP', Sergipe: 'SE', Tocantins: 'TO',
+}
+
+interface PhotonFeature {
+  properties: Record<string, string | undefined>
+  geometry: { coordinates: [number, number] }
+}
+
+// Lê uma resposta do Photon. Separado da consulta para poder ser testado sozinho.
+export function parseSuggestions(features: PhotonFeature[], max = 5): AddressSuggestion[] {
+  const out: AddressSuggestion[] = []
+  const seen = new Set<string>()
+  for (const f of features) {
+    const p = f.properties
+    if (p.countrycode !== 'BR') continue
+    const street = [p.street, p.housenumber].filter(Boolean).join(', ')
+    // Cidade, estado ou bairro como resultado: o nome dele é o próprio lugar.
+    const isArea = ['city', 'state', 'district', 'county', 'locality'].includes(p.type ?? '')
+    const city = p.type === 'city' ? (p.name ?? null) : (p.city ?? p.county ?? null)
+    const neighborhood = p.type === 'district' || p.type === 'locality' ? (p.name ?? null) : (p.district ?? p.locality ?? null)
+    const state = p.type === 'state' ? (p.name ?? null) : (p.state ?? null)
+    const uf = state ? (UF[state] ?? state) : null
+    const title = p.name || street
+    if (!title) continue
+    // Lugar com nome próprio (parque, praça, comércio): a rua dele vai na segunda linha.
+    const inStreet = street && !isArea && !title.startsWith(p.street ?? street) ? street : ''
+    const place = [inStreet, isArea ? '' : neighborhood, p.type === 'city' ? '' : city].filter(Boolean).join(', ')
+    const where = [place, p.type === 'state' ? '' : uf].filter(Boolean).join(' - ')
+    // No campo vai o endereço: a rua quando existe, senão o nome do lugar.
+    const label = [inStreet || title, isArea ? '' : neighborhood, p.type === 'city' ? '' : city].filter(Boolean).join(', ')
+    const key = `${title}|${where}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push({ label, title, where, lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0], city, neighborhood, state: uf })
+    if (out.length === max) break
+  }
+  return out
+}
+
+// Sugestões enquanto a pessoa digita o endereço, pelo Photon (photon.komoot.io): gratuito,
+// sem chave e feito para isso. A busca do Nominatim, usada no resto do app, proíbe esse uso.
+export async function suggestAddresses(text: string, near: LatLng, signal?: AbortSignal): Promise<AddressSuggestion[]> {
+  const params = new URLSearchParams({
+    q: text,
+    limit: '8',
+    lat: String(near.lat),
+    lon: String(near.lng),
+    // Só o Brasil (com folga), igual à conferência do servidor.
+    bbox: '-75,-35,-32,6.5',
+  })
+  const res = await fetch(`https://photon.komoot.io/api/?${params}`, { signal })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  return parseSuggestions(((await res.json()) as { features?: PhotonFeature[] }).features ?? [])
+}
