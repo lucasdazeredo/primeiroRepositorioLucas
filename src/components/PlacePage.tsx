@@ -3,7 +3,7 @@ import { createPlace, deleteSharedPhoto, deleteSharedPlace, isSharedPhoto, rateP
 import { directionsUrl, distanceKm, formatDistance, mapsUrl, timeAgo, type LatLng } from '../geo'
 import { compressPhoto } from '../photo'
 import { sharedKey } from '../shared'
-import { loadShared, newId, removePlace, updatePlace } from '../store'
+import { loadShared, newId, removePlace, updatePlace, useShared } from '../store'
 import { onWikiPhotoError, wikiPhotoCredit, wikiPhotoPage, wikiPhotoUrl, type WikiCredit } from '../wikiPhoto'
 import { CONDITIONS, EQUIPMENT, formatPrice, hasPaidType, isPaid, placeTypes, qualityFor, typeLabel, type Place, type Scores } from '../types'
 import { Icon, Logo } from './Icons'
@@ -187,6 +187,12 @@ export default function PlacePage({ place, userPos, onBack, toast }: Props) {
   }
 
   const where = whereText(place)
+  // Fotos de licença livre trazidas do Wikimedia Commons: mostram autor e licença.
+  const sharedPhotos = useShared().photos
+  const credited = place.photos.flatMap((src, i) => {
+    const credit = isSharedPhoto(src) ? sharedPhotos.find((f) => f.id === sharedPhotoId(src))?.credit : undefined
+    return credit ? [{ n: i + 1, credit }] : []
+  })
 
   return (
     <div className="page">
@@ -233,6 +239,32 @@ export default function PlacePage({ place, userPos, onBack, toast }: Props) {
             </>
           )}
           . Envie uma foto sua para substituir.
+        </p>
+      )}
+
+      {credited.length > 0 && (
+        <p className="wiki-credit">
+          {credited.map(({ n, credit }) => (
+            <span key={n}>
+              {place.photos.length > 1 ? `Foto ${n}: ` : 'Foto: '}
+              <a href={credit.source} target="_blank" rel="noreferrer">
+                {credit.author || 'autor'} no Wikimedia Commons
+              </a>
+              {credit.license && (
+                <>
+                  , licença{' '}
+                  {credit.licenseUrl ? (
+                    <a href={credit.licenseUrl} target="_blank" rel="noreferrer">
+                      {credit.license}
+                    </a>
+                  ) : (
+                    credit.license
+                  )}
+                </>
+              )}
+              .{' '}
+            </span>
+          ))}
         </p>
       )}
 

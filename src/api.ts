@@ -38,11 +38,21 @@ export interface SharedPlace {
   mine: boolean
 }
 
+// Autor e licença de uma foto de licença livre que o administrador buscou no Wikimedia Commons.
+export interface PhotoCredit {
+  author: string
+  license: string
+  licenseUrl: string
+  // Página da foto no Wikimedia Commons.
+  source: string
+}
+
 export interface SharedPhoto {
   id: string
   placeId: string
   status: 'pending' | 'approved'
   mine: boolean
+  credit?: PhotoCredit
 }
 
 export interface SharedRating extends Quality {
@@ -181,8 +191,9 @@ export async function logout() {
 
 export const fetchShared = () => call<SharedData>('/places')
 export const createPlace = (place: NewPlace) => call<{ id: string; status: 'pending' | 'approved' }>('/places', 'POST', place)
-export const uploadPhotos = (placeId: string, photos: string[]) =>
-  call<{ status: 'pending' | 'approved' }>('/photos', 'POST', { placeId, photos })
+// credits, quando vem, tem um crédito por foto, na mesma ordem (só o administrador pode enviar).
+export const uploadPhotos = (placeId: string, photos: string[], credits?: PhotoCredit[]) =>
+  call<{ status: 'pending' | 'approved' }>('/photos', 'POST', { placeId, photos, ...(credits ? { credits } : null) })
 export const ratePlace = (placeId: string, scores: Scores) => call('/ratings', 'POST', { placeId, scores })
 export const deleteSharedPlace = (id: string) => call(`/places/${id}`, 'DELETE')
 export const deleteSharedPhoto = (id: string) => call(`/photos/${id}`, 'DELETE')
@@ -218,7 +229,7 @@ export interface AdminUser {
 export interface AdminPlace extends SharedPlace {
   authorId: string
   authorEmail: string
-  photos: { id: string; status: 'pending' | 'approved' }[]
+  photos: { id: string; status: 'pending' | 'approved'; credit?: PhotoCredit }[]
   // Quantas pessoas avaliaram a qualidade do local.
   ratings: number
 }

@@ -521,9 +521,28 @@ textarea { resize: vertical; display: block; }
 .admin-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .admin-fields > div { display: flex; flex-direction: column; gap: 6px; }
 .admin-photo-wait { position: absolute; left: 4px; top: 4px; }
+.admin-photo-free { background: rgba(16, 33, 26, 0.78); color: #fff; }
+.photo-search { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1.5px solid var(--line); border-radius: var(--r-ctl); background: #f8fbf9; }
+.photo-search p, .photo-search h3 { margin: 0; }
+.photo-search-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.photo-search-head h3 { font-size: 15.5px; font-weight: 700; }
+.photo-search-head button { border: 0; background: none; min-height: 44px; padding: 0 4px; }
+.photo-search-bar { display: flex; gap: 8px; }
+.photo-search-bar input { flex: 1; min-width: 0; }
+.photo-search-note { padding: 10px 12px; border-radius: 10px; background: #fdf0d2; color: #6b4700; }
+.photo-search-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 8px; }
+.photo-search-grid li { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.photo-search-grid a { position: relative; display: block; aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; background: #dfe5df; }
+.photo-search-grid img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.photo-search-near { position: absolute; left: 4px; top: 4px; padding: 3px 7px; border-radius: 999px; background: rgba(16, 33, 26, 0.78); color: #fff; font-size: 11px; font-weight: 600; }
+.photo-search-credit { font-size: 11.5px; line-height: 1.3; color: var(--muted); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; min-height: 30px; }
+.photo-search-grid .btn { min-height: 40px; padding: 0 8px; font-size: 13px; white-space: normal; line-height: 1.15; }
+.photo-search-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.photo-search-links .chip { display: inline-flex; align-items: center; text-decoration: none; }
 .thumb .admin-photo-ok { top: auto; right: 4px; bottom: 4px; left: 4px; width: auto; height: 32px; font-size: 13px; font-weight: 700; }
 @media (max-width: 520px) {
   .admin-status, .admin-fields { grid-template-columns: 1fr; }
+  .photo-search-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .admin-actions { margin-left: 0; }
 }
 
