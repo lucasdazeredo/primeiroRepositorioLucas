@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSession } from './api'
 import Account from './components/Account'
+import Admin from './components/Admin'
 import AddPlace from './components/AddPlace'
 import Landing from './components/Landing'
 import Filters from './components/Filters'
@@ -21,6 +22,7 @@ type Route =
   | { name: 'feed' }
   | { name: 'new' }
   | { name: 'account' }
+  | { name: 'admin'; path: string }
   | { name: 'place'; id: string }
 
 function parseRoute(hash: string): Route {
@@ -30,6 +32,7 @@ function parseRoute(hash: string): Route {
   if (h === 'novidades') return { name: 'feed' }
   if (h === 'novo') return { name: 'new' }
   if (h.startsWith('conta')) return { name: 'account' }
+  if (h === 'admin' || h.startsWith('admin/')) return { name: 'admin', path: h.slice(6) }
   if (h.startsWith('local/')) return { name: 'place', id: h.slice(6) }
   if (h === '') return { name: 'home' }
   return { name: 'map' }
@@ -77,7 +80,7 @@ export default function App() {
 
   const routePlaceName = route.name === 'place' ? places.find((p) => p.id === route.id)?.name : undefined
   useEffect(() => {
-    const section = { home: '', map: 'Mapa', list: 'Locais', feed: 'Novidades', new: 'Adicionar local', account: 'Conta', place: routePlaceName ?? '' }[route.name]
+    const section = { home: '', map: 'Mapa', list: 'Locais', feed: 'Novidades', new: 'Adicionar local', account: 'Conta', admin: 'Painel administrativo', place: routePlaceName ?? '' }[route.name]
     document.title = section ? `${section} · Onde Tem Barra` : 'Onde Tem Barra: o mapa de quem treina na rua'
   }, [route.name, routePlaceName])
 
@@ -231,6 +234,15 @@ export default function App() {
           }}
           toast={toast}
         />
+        <Toast msg={toastMsg} />
+      </>
+    )
+  }
+
+  if (route.name === 'admin') {
+    return (
+      <>
+        <Admin path={route.path} toast={toast} />
         <Toast msg={toastMsg} />
       </>
     )

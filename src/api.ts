@@ -191,3 +191,42 @@ export const fetchPending = () => call<{ places: PendingPlace[]; photos: Pending
 // O motivo (opcional) vai no e-mail para quem enviou o local recusado.
 export const review = (kind: 'place' | 'photo', id: string, action: 'approve' | 'reject', reason?: string) =>
   call('/admin/review', 'POST', { kind, id, action, reason })
+
+// ---------- Painel administrativo ----------
+
+export interface AdminUser {
+  id: string
+  name: string
+  email: string
+  admin: boolean
+  verified: boolean
+  // Conta suspensa: não entra no app.
+  blocked: boolean
+  google: boolean
+  createdAt: number
+  lastLoginAt: number | null
+  places: number
+  photos: number
+  // A conta de quem está olhando o painel.
+  me: boolean
+  // A conta mais antiga, do dono do site: só ela mesma pode ser alterada.
+  owner: boolean
+}
+
+export interface AdminPlace extends SharedPlace {
+  authorId: string
+  authorEmail: string
+  photos: { id: string; status: 'pending' | 'approved' }[]
+  // Quantas pessoas avaliaram a qualidade do local.
+  ratings: number
+}
+
+export type PlaceEdit = Omit<NewPlace, 'photos' | 'scores'> & { status: SharedPlace['status'] }
+
+export const fetchAdminUsers = () => call<{ users: AdminUser[] }>('/admin/users')
+export const updateAdminUser = (id: string, changes: Partial<Pick<AdminUser, 'name' | 'admin' | 'blocked' | 'verified'>>) =>
+  call(`/admin/users/${id}`, 'PATCH', changes)
+// Com keepPlaces, os locais e fotos da pessoa continuam no mapa, em nome de quem excluiu a conta.
+export const deleteAdminUser = (id: string, keepPlaces: boolean) => call(`/admin/users/${id}?keep=${keepPlaces ? 1 : 0}`, 'DELETE')
+export const fetchAdminPlaces = () => call<{ places: AdminPlace[] }>('/admin/places')
+export const updateAdminPlace = (id: string, place: PlaceEdit) => call(`/admin/places/${id}`, 'PATCH', place)
